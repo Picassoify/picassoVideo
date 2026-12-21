@@ -1,6 +1,19 @@
+<p align="center">
+  <img src="assets/ip-wordmark.svg" alt="Picasso" width="320">
+</p>
+
 # picassoVideo
 
-Local, model-directed video tools. The model inspects the inputs and directs the edit. picassoVideo runs the plan, renders proofs, mixes sound and verifies the delivery. There is no inference service or required model API key.
+Local, model-directed video tools.
+
+```bash
+npx picassoify setup
+npx picassoify clone video
+```
+
+Start at [projectPicasso](https://github.com/Picassoify/projectPicasso). A company ad is a new film. Read [skills/picasso-video/SKILL.md](skills/picasso-video/SKILL.md) and [production.md](skills/picasso-video/production.md), then run the commands below from this folder.
+
+The model inspects the inputs and directs the edit. picassoVideo runs the plan, renders proofs, mixes sound and verifies the delivery. There is no inference service or required model API key.
 
 **V8 is the approved quality reference.** The [production guide](skills/picasso-video/production.md) translates it into checks that apply to new styles. The UI, palette, horse and score belong to that ad only. The [skill](skills/picasso-video/SKILL.md) is the operating guide for agents.
 

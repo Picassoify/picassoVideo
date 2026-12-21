@@ -9,6 +9,8 @@ description: >-
 
 # Picasso Video
 
+First install is [projectPicasso](https://github.com/Picassoify/projectPicasso): `npx picassoify setup`, then clone this repo. This file is the layer guide once `picassoVideo` is on disk.
+
 You are the editor. Use the vision capabilities of the model running this skill in Cursor, Codex, or Claude. The CLI supplies measurable images, transforms and timing. You choose the sources, the shared shape and the cut. Work from actual pixels. If you cannot inspect images, surface that limitation before rendering.
 
 ## Start

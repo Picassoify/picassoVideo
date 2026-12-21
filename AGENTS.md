@@ -1,5 +1,7 @@
 # Agents working in picassoVideo
 
+First install is [projectPicasso](https://github.com/Picassoify/projectPicasso): `npx picassoify setup`.
+
 1. Read `skills/picasso-video/SKILL.md`. The active model directs the edit; tools execute and check it. No subject detectors or nested model service.
 2. Run `node src/cli.mjs doctor` on a fresh setup. `node src/cli.mjs root` resolves Design. Treat shared libraries as read-only during generation. Use local assets alone for a full-bleed authored plan if Design is unavailable.
 3. **V8 is the approved execution standard.** Inspect `scratch/renders/picasso-launch-v8-preview.jpg` and the relevant frames of `picasso-launch-v8.mp4` when available. Do not overwrite either. Use the [production guide](skills/picasso-video/production.md) even without local media. Match the quality of the execution, not this ad's subject, palette, pacing or camera moves.
