@@ -1,0 +1,23 @@
+# Agents working in picassoVideo
+
+1. Read `skills/picasso-video/SKILL.md`. The active model directs the edit; tools execute and check it. No subject detectors or nested model service.
+2. Run `node src/cli.mjs doctor` on a fresh setup. `node src/cli.mjs root` resolves Design. Treat shared libraries as read-only during generation. Use local assets alone for a full-bleed authored plan if Design is unavailable.
+3. **V8 is the approved execution standard.** Inspect `scratch/renders/picasso-launch-v8-preview.jpg` and the relevant frames of `picasso-launch-v8.mp4` when available. Do not overwrite either. Use the [production guide](skills/picasso-video/production.md) even without local media. Match the quality of the execution, not this ad's subject, palette, pacing or camera moves.
+4. Read the user's reference first. Search `library` for relevant UI, SVG, audio, type or footage. Inspect the actual mechanism, not just a thumbnail. Never treat `videoInspiration/discouragement` as inspiration. Its README is indexed by failure so only the relevant example has to be opened.
+5. For a match cut, inspect source boards, author a plan and proof it with `matchcut --plan scratch/edit.json --preview`. For motion read `skills/picasso-video/frames.md`. Inspect light and dark proofs, contacts, trajectory and the loop seam.
+6. Write each project's deliverables and proofs under distinct names in `scratch/`. Inspect the actual encoded handoffs, run `node src/cli.mjs verify <movie>` with the requested dimensions and timing, and hand off the movie, plan and credits. A clean decode does not certify artistic quality or licensing.
+
+Match-cut rules from the references:
+
+- Name the shared contour at each cut. Mark it on both sources yourself.
+- Match position, span, direction and motion. Name the same `lock` on both sides of a fixed handoff. Change pivots deliberately.
+- `scratch/renders/demo-matchcut.mp4` is the additional benchmark for archive matching. Inspect V8's second submit through the moon for matching between UI, objects and photography.
+- Inspect the outgoing/overlay/incoming rows and motion sheets, correct the plan and render without `--preview`.
+- Inspect the encoded film and hand off the edit plan and source credits with it.
+
+Launch-film rules from the references:
+
+- One claim per beat. Use real product states, quiet backgrounds and short readable copy.
+- Drive the camera from the screen-space target. Check actual pixels before, on and after a click. No separate cursor, arrow, outline or text left over the reveal.
+- Preserve physical anchors and timing when scenery changes. Reveal layers in the subject's wake without moving it around the UI.
+- Place sound on the visible action. Reduce the score under cues and restore it smoothly. Do not add automatic sounds to every edit.

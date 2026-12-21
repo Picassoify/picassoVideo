@@ -1,0 +1,15 @@
+.env
+.env.*
+scratch/
+.scratch/
+.development/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.encode-*/
+.launch-*/
+.matchcut-*/
+*.log
+.DS_Store
+Thumbs.db

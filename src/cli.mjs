@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import { downloadResult, searchCommons } from "./archive.mjs";
+import { ingestInspiration } from "./ingest.mjs";
+import { doctor, library } from "./library.mjs";
+import { resolveDesign, scratchDir, videoRoot } from "./paths.mjs";
+import { concatVideos, extractSheet, python, renderMatchcut, renderTitle } from "./render.mjs";
+
+function print(data) {
+  process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
+}
+
+function arg(flag, fallback = null) {
+  const i = process.argv.indexOf(flag);
+  if (i === -1) return fallback;
+  const value = process.argv[i + 1];
+  if (!value || value.startsWith("--")) throw new Error(`${flag} needs a value`);
+  return value;
+}
+
+function argsAfter(flag) {
+  const i = process.argv.indexOf(flag);
+  if (i === -1) return [];
+  const out = [];
+  for (let n = i + 1; n < process.argv.length; n++) {
+    if (process.argv[n].startsWith("--")) break;
+    out.push(process.argv[n]);
+  }
+  return out;
+}
+
+const cmd = process.argv[2] || "help";
+const flags = {
+  root: [], doctor: [], ingest: [], library: ["kind","limit"], archive: ["limit"],
+  board: ["images","out","width"], matchcut: ["plan","out","preview","work"],
+  cutout: ["plan","asset","out"], frames: ["plan","sequence","out"],
+  title: ["text","out"], concat: ["files","out"], sheet: ["out"],
+  demo: ["preview"], "launch-demo": ["preview","music","out",...Array.from({length:8},(_,i)=>`v${i+1}`)]
+};
+
+function terms(start) {
+  return process.argv.slice(start)
+    .filter((x,i,arr) => !x.startsWith("--") && !["--kind","--limit"].includes(arr[i-1]))
+    .join(" ").trim();
+}
+
+process.on("uncaughtException", error => {
+  console.error(`picassoVideo: ${error.message}`);
+  process.exitCode = 1;
+});
+
+if (Object.hasOwn(flags,cmd)) {
+  for (const flag of process.argv.slice(3).filter(s => s.startsWith("--"))) {
+    if (!flags[cmd].includes(flag.slice(2))) throw new Error(`Unknown flag for ${cmd}: ${flag}`);
+    if (process.argv.indexOf(flag) !== process.argv.lastIndexOf(flag)) throw new Error(`Repeated flag: ${flag}`);
+  }
+  const out = arg("--out");
+  const formats = {title:[".mp4"],concat:[".mp4"],cutout:[".png"],sheet:[".png",".jpg",".jpeg"],"launch-demo":[".mp4"],matchcut:[".mp4"]};
+  if (out && formats[cmd] && !formats[cmd].includes(path.extname(out).toLowerCase())) {
+    throw new Error(`Expected --out with ${formats[cmd].join(" or ")} extension`);
+  }
+  const master = path.join(videoRoot,"scratch","renders","picasso-launch-v8.mp4");
+  if (out && path.resolve(out).toLowerCase() === master.toLowerCase() && fs.existsSync(master)) {
+    throw new Error("V8 is the approved master. Export to a new --out path.");
+  }
+}
+
+if (cmd === "root") {
+  print({ video: videoRoot, design: resolveDesign() });
+} else if (cmd === "doctor") {
+  const report = doctor();
+  print(report);
+  if (!report.ok) process.exitCode = 1;
+} else if (cmd === "verify") {
+  print(JSON.parse(python("verify.py",process.argv.slice(3))));
+} else if (cmd === "library") {
+  print(library(terms(3),arg("--kind"),Number(arg("--limit",6))));
+} else if (cmd === "ingest") {
+  print({ refs: ingestInspiration() });
+} else if (cmd === "archive") {
+  const sub = process.argv[3];
+  const query = terms(4);
+  const limit = Number(arg("--limit",sub === "search" ? 8 : 6));
+  if (!query || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new Error("usage: archive search|fetch <query> [--limit 1..50]");
+  }
+  if (sub === "search") {
+    print({ query, results: await searchCommons(query, limit) });
+  } else if (sub === "fetch") {
+    const results = await searchCommons(query, limit);
+    const saved = [];
+    for (const item of results) saved.push(await downloadResult(item));
+    print({ query, saved });
+  } else {
+    throw new Error("usage: archive search|fetch <query>");
+  }
+} else if (cmd === "board") {
+  const images = argsAfter("--images");
+  if (!images.length) throw new Error("usage: board --images folder-or-stills --out scratch/board");
+  print(JSON.parse(python("board.py", [...images, "--width",arg("--width","1000"),"--out", arg("--out", scratchDir("board"))])));
+} else if (cmd === "matchcut") {
+  const plan = arg("--plan");
+  const out = arg("--out", path.join(scratchDir("renders"), "matchcut.mp4"));
+  if (!plan || process.argv.includes("--images")) {
+    throw new Error("Use board --images ... to inspect stills, then matchcut --plan scratch/edit.json. Each shot needs an authored landmark.");
+  }
+  print(renderMatchcut({ plan, out, work:arg("--work"), preview: process.argv.includes("--preview") }));
+} else if (cmd === "cutout" || cmd === "frames") {
+  const plan = arg("--plan");
+  const frames = cmd === "frames";
+  const selector = frames ? "--sequence" : "--asset";
+  const name = arg(selector);
+  const folder = (name || "cycle").replace(/[^a-z0-9_-]+/gi,"-");
+  const out = arg("--out", frames ? path.join(scratchDir("frames"),folder) : path.join(scratchDir("cutouts"), "cutout.png"));
+  const image = process.argv[3];
+  if (plan && name) {
+    print(JSON.parse(python("cutout.py", ["--plan", plan, selector, name, "--out", out])));
+  } else if (!frames && !plan && !name && image && !image.startsWith("--")) {
+    print(JSON.parse(python("cutout.py", [image, "--out", out])));
+  } else {
+    throw new Error(`usage: ${cmd} --plan scratch/edit.json ${selector} name --out ${frames ? "scratch/frames/name" : "scratch/cutouts/name.png"}`);
+  }
+} else if (cmd === "title") {
+  const text = arg("--text", "Match cut");
+  const out = arg("--out", path.join(scratchDir("renders"), "title.mp4"));
+  print(renderTitle({ text, out }));
+} else if (cmd === "concat") {
+  const files = argsAfter("--files");
+  if (!files.length) throw new Error("usage: concat --files one.mp4 two.mp4 --out joined.mp4");
+  const out = arg("--out", path.join(scratchDir("renders"), "film.mp4"));
+  print(concatVideos(files, out));
+} else if (cmd === "sheet") {
+  const video = process.argv[3];
+  if (!video || video.startsWith("--")) throw new Error("usage: sheet <video> [--out sheet.jpg]");
+  const out = arg("--out", path.join(scratchDir("sheets"), "sheet.jpg"));
+  print(extractSheet(video, out));
+} else if (cmd === "launch-demo") {
+  const scriptNames = ["picasso_launch", "launch_remix", "launch_studio", "launch_film", "launch_olive", "launch_final", "launch_night", "launch_master"];
+  if (process.argv.filter(a=>/^--v\d+$/.test(a)).length>1) throw new Error("Select just one launch version");
+  const selected = scriptNames.findIndex((_, i) => process.argv.includes(`--v${i + 1}`));
+  const version = selected < 0 ? scriptNames.length : selected + 1;
+  const script = scriptNames[version - 1];
+  if (version < 5 && arg("--music")) throw new Error("Custom music requires V5 or later");
+  const name = `picasso-launch-v${version}-replay`;
+  process.stdout.write(python(`../examples/${script}.py`, [
+    "--design", resolveDesign(),
+    "--out", arg("--out",path.join(scratchDir("renders"), `${name}.mp4`)),
+    ...(version >= 5 && arg("--music") ? ["--music", arg("--music")] : []),
+    ...(process.argv.includes("--preview") ? ["--preview"] : []),
+  ]));
+} else if (cmd === "demo") {
+  const { demoPlan } = await import("./demo.mjs");
+  const dir = scratchDir("renders");
+  const plan = path.join(dir, "demo-plan.json");
+  const out = path.join(dir, "demo-matchcut.mp4");
+  const preview = process.argv.includes("--preview");
+  fs.writeFileSync(plan, JSON.stringify(demoPlan(), null, 2));
+  const result = renderMatchcut({ plan, out, preview });
+  if (!preview) {
+    result.sheet = path.join(dir, "demo-sheet.jpg");
+    extractSheet(out, result.sheet);
+    const reference = path.join(resolveDesign(), "videoInspiration", "benkaluza-matchcut.mp4");
+    if (fs.existsSync(reference)) {
+      result.compare = path.join(dir, "compare-sheet.jpg");
+      python("compare.py", ["--reference", reference, "--render", out, "--out", result.compare]);
+    }
+  }
+  print({ plan, ...result });
+} else {
+  if (!["help","--help","-h"].includes(cmd)) throw new Error(`Unknown command: ${cmd}. See: node src/cli.mjs help`);
+  print({
+    commands: [
+      "root",
+      "doctor",
+      "library <terms> [--kind ui|svg|sfx|video|video-asset|font|icon|texture|spec|knowledge|lut|inspiration] [--limit 6]",
+      "verify film.mp4 [--fps 60] [--size 1920x1080] [--frames 1440] [--require-audio]",
+      "ingest",
+      "archive search <query>",
+      "archive fetch <query>",
+      "board --images folder-or-stills [--width 1000] --out scratch/board",
+      "matchcut --plan scratch/edit.json [--preview] [--work proofs] --out scratch/renders/matchcut.mp4",
+      "cutout --plan scratch/edit.json --asset subject --out scratch/cutouts/subject.png",
+      "frames --plan scratch/edit.json --sequence walk --out scratch/frames/walk",
+      "title --text \"Match cut\" --out title.mp4",
+      "concat --files a.mp4 b.mp4 --out film.mp4",
+      "sheet film.mp4 --out sheet.jpg",
+      "demo",
+      "launch-demo [--preview] [--music path] [--out replay.mp4] [--v1 ... --v8]",
+    ],
+  });
+}
