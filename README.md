@@ -7,8 +7,9 @@
 Local, model-directed video tools.
 
 ```bash
-npx picassoify setup
-npx picassoify clone video
+git clone https://github.com/Picassoify/projectPicasso.git
+node projectPicasso/bin/picasso.mjs setup
+git clone https://github.com/Picassoify/picassoVideo.git
 ```
 
 Start at [projectPicasso](https://github.com/Picassoify/projectPicasso). A company ad is a new film. Read [skills/picasso-video/SKILL.md](skills/picasso-video/SKILL.md) and [production.md](skills/picasso-video/production.md), then run the commands below from this folder.
