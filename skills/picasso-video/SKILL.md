@@ -32,7 +32,7 @@ ffmpeg -ss 00:00:03 -i path/to/reference.mp4 -frames:v 12 scratch/ref-%03d.png
 
 Use `benkaluza-matchcut` for the finished picture, `match-cut-workflow-search`, `match-cut-workflow-eyes` and `match-cut-workflow-pearl` for editorial decisions. The screen recordings show the process, not the output format.
 
-Before building a product interaction or vector effect, query Design by behavior, then inspect the relevant local `sources`. Try `node src/cli.mjs library "elastic carousel" --kind ui`, `node src/cli.mjs library "walk cycle" --kind svg` or `node src/cli.mjs library "click" --kind sfx`. Apply the principle, not the sample branding or linked media. Do not force UI beats into other genres. With no Design installed, supplied-media full-bleed plans, boards, cutouts and delivery checks still work.
+Before building a product interaction or vector effect, query Design by behavior, then inspect the relevant local `sources` and `open` file. Try `node src/cli.mjs library "elastic carousel" --kind ui`, `node src/cli.mjs library "walk cycle" --kind svg` or `node src/cli.mjs library "click" --kind sfx`. Read `look`, then open the study. These snippets are human-made. Reuse the mechanism when it fits the shot. Apply the principle, not the sample branding or linked media. Do not force UI beats into other genres. If library returns no matches, say so. With no Design installed, supplied-media full-bleed plans, boards, cutouts and delivery checks still work.
 
 ## Match cut
 

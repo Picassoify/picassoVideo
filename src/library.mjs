@@ -25,9 +25,19 @@ export function library(query, kind, limit = 6, root = resolveDesign()) {
     const score = 10 * hits.length + hits.filter(word => title.includes(word)).length;
     const file = path.resolve(root, a.path);
     if (path.relative(root, file).startsWith("..") || !fs.existsSync(file)) continue;
-    const result = { kind: group, name, path: file, score };
+    const openRel = a.open || (a.kind === "snippet" && a.hasDist ? `${a.path}/dist/index.html` : a.path);
+    const open = path.resolve(root, openRel);
+    const result = {
+      kind: group,
+      name,
+      path: file,
+      open: path.relative(root, open).startsWith("..") ? file : open,
+      description: a.description || a.title || name,
+      look: a.description || a.title || name,
+      score,
+    };
     if (a.kind === "snippet") {
-      const files = (a.files || []).filter(f => /\/src\/[^/]+\.(js|ts|css|scss|html|svg|jsx|tsx)$/i.test(f));
+      const files = (a.files || []).filter(f => /\/(src|dist)\/[^/]+\.(js|ts|css|scss|html|svg|jsx|tsx)$/i.test(f));
       result.sources = files.slice(0, 6).map(f => path.resolve(root, f))
         .filter(f => !path.relative(file, f).startsWith("..") && fs.existsSync(f));
     }
