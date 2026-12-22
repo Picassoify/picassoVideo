@@ -118,3 +118,7 @@ Use `python3` instead of `py -3` on macOS/Linux. Local reference comparisons ski
 - `scratch/` generated frames and films
 
 Do not write renders back into picassoDesign.
+
+<p align="right">
+  <img src="https://github.com/Picassoify/.github/blob/main/ip.png?raw=true" alt="Picassoify Mark" width="36" />
+</p>
