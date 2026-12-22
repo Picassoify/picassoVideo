@@ -8,6 +8,7 @@ First install is [projectPicasso](https://github.com/Picassoify/projectPicasso):
 4. Read the user's reference first. Search `library` for relevant UI, SVG, audio, type or footage. Inspect the actual mechanism, not just a thumbnail. Never treat `videoInspiration/discouragement` as inspiration. Its README is indexed by failure so only the relevant example has to be opened.
 5. For a match cut, inspect source boards, author a plan and proof it with `matchcut --plan scratch/edit.json --preview`. For motion read `skills/picasso-video/frames.md`. Inspect light and dark proofs, contacts, trajectory and the loop seam.
 6. Write each project's deliverables and proofs under distinct names in `scratch/`. Inspect the actual encoded handoffs, run `node src/cli.mjs verify <movie>` with the requested dimensions and timing, and hand off the movie, plan and credits. A clean decode does not certify artistic quality or licensing.
+7. If the film sits on a page, check the last frame on desktop and on mobile, and check that page color follows the film while it plays. Do not overwrite `scratch/renders/picasso-launch-v8.mp4`.
 
 Match-cut rules from the references:
 

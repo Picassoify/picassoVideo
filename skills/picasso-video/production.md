@@ -38,4 +38,6 @@ Search by intended behavior first, not by brand. Use `node src/cli.mjs library "
 
 Use one continuous licensed bed where appropriate. Plot the beat or speech changes, choose the important events, and align the audible transient rather than the start of a file. A short cue can sit in a small music dip. A perspective effect should ease in before the action and release from the visible press. Do not double up a click on the same frame as a separately authored effect. Listen on headphones, small speakers and in mono when available. Measurements do not replace listening.
 
+If the film is embedded on a page, the last frame and the playing palette are part of the page. Desktop and mobile share that end state unless the brief splits them. Page tokens that follow the film stay in step while it plays, and leftover source hues in nearby art follow the same cycle.
+
 Preview the most difficult handoffs first. Then inspect the opening, holds, fastest motion, cuts, text bounds, layer exits and the last half-second of the **encoded** file. Verify after the final mux. An intentional silent stream is valid; check actual levels if sound is required. Use the platform's delivery target; V8's measured -14.9 LUFS and -2.2 dBFS are reference values, not universal requirements. Missing artist, license or music clearance is a publication task, not permission.
