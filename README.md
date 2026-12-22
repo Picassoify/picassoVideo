@@ -6,9 +6,6 @@
   <img src="https://github.com/Picassoify/.github/blob/main/picasso.gif?raw=true" alt="Picassoify" />
 </p>
 
-
-# picassoVideo
-
 Local, model-directed video tools.
 
 ```bash
