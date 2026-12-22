@@ -82,6 +82,48 @@ class ProductionTests(unittest.TestCase):
         self.assertLess(track[21000:23000].std(),track[40500:42000].std()*.5)
         self.assertLess(np.max(abs(track[-200:])),.002)
 
+    def test_looping_bed_wraps_without_a_hard_seam(self):
+        t = np.arange(2 * RATE) / RATE
+        tone = 0.2 * np.sin(2 * np.pi * 777.3 * t)
+        with wave.open(str(self.folder / "wrap.wav"), "wb") as handle:
+            handle.setparams((1, 2, RATE, 0, "NONE", "NONE"))
+            handle.writeframes((tone * 32767).astype("<i2").tobytes())
+        track = np.zeros((RATE, 2), np.float32)
+        authored_mix(track, {"music": {"file": "wrap.wav", "loop": True, "loopFade": 0.12}}, self.folder, 24)
+        hard = np.zeros((RATE, 2), np.float32)
+        authored_mix(hard, {"music": {"file": "wrap.wav"}}, self.folder, 24)
+        loop_jump = float(np.sqrt(np.mean((track[0] - track[-1]) ** 2)))
+        hard_jump = float(np.sqrt(np.mean((hard[0] - hard[-1]) ** 2)))
+        self.assertGreater(hard_jump, 0.05)
+        self.assertLess(loop_jump, hard_jump)
+        with self.assertRaisesRegex(ValueError, "cannot fade"):
+            audio_sources({**self.plan, "audio": {"music": {"file": "song.wav", "loop": True, "fadeOut": 0.1}}},
+                          self.folder, None)
+
+    def test_marks_and_stills_write_inspectable_proofs(self):
+        (self.folder / "edit.json").write_text(json.dumps(self.plan), encoding="utf8")
+        marks = self.cli("marks", "--plan", "edit.json", "--out", "marks")
+        stills = self.cli("stills", "--plan", "edit.json", "--out", "stills")
+        self.assertEqual(marks.returncode, 0, marks.stderr)
+        self.assertEqual(stills.returncode, 0, stills.stderr)
+        self.assertTrue((self.folder / "marks" / "a.jpg").is_file())
+        self.assertTrue((self.folder / "stills" / "overlay-01.jpg").is_file())
+        self.assertTrue((self.folder / "stills" / "seam-00.jpg").is_file())
+        self.assertTrue((self.folder / "stills" / "phone.jpg").is_file())
+        report = json.loads(marks.stdout)
+        self.assertEqual({row["asset"] for row in report["assets"]}, {"a", "b"})
+        checked = self.cli("check", "--plan", "edit.json", "--out", "check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        gate = json.loads(checked.stdout)
+        self.assertTrue(gate["ok"])
+        self.assertTrue(any("still screenshots" in warning for warning in gate["warnings"]))
+        late = dict(self.plan)
+        late["audio"] = {"music": {"file": "song.wav", "start": 9}}
+        (self.folder / "late.json").write_text(json.dumps(late), encoding="utf8")
+        failed = self.cli("check", "--plan", "late.json", "--out", "late-check")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("past the source end", failed.stdout)
+
     def test_bad_cues_do_not_fall_back_to_silence(self):
         for bad in ({"effects":[{"file":"cue.wav","frame":24}]},{"music":{"file":"missing.wav"}},
                     {"focus":[[0,1]]},{"music":{"file":"song.wav","gain":-1}}):

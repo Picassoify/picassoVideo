@@ -148,8 +148,45 @@ def validate(plan, root):
                 keys = [name]
             for key in keys:
                 used.setdefault(key, index)
-    check_locks(plan["shots"],width/height if "canvas" in plan else 16/9)
+    aspect = width/height if "canvas" in plan else 16/9
+    if plan.get("loop") not in (None, False, True):
+        raise ValueError("loop must be true or false")
+    sequence = plan["shots"]
+    if plan.get("loop"):
+        if not any("lock" in layer for shot in (plan["shots"][0], plan["shots"][-1]) for layer in shot["layers"]):
+            raise ValueError("A loop needs a named lock on the opening and closing shots")
+        sequence = [*plan["shots"], plan["shots"][0]]
+    check_locks(sequence, aspect)
+    check_locked_rims(plan, width, height)
     return validate_assets(plan.get("assets"), root, used)
+
+
+def layer_has_circle_mask(plan, layer):
+    assets = plan.get("assets", {})
+    if "asset" in layer:
+        return bool(assets.get(layer["asset"], {}).get("mask"))
+    poses = plan.get("sequences", {}).get(layer.get("sequence"), {}).get("poses", [])
+    return any(assets.get(name, {}).get("mask") for name in poses)
+
+
+def check_locked_rims(plan, width, height):
+    """A locked circular handoff is useless if the canvas crops the rim."""
+    for index, shot in enumerate(plan["shots"], 1):
+        for layer in shot["layers"]:
+            if "lock" not in layer or not layer_has_circle_mask(plan, layer):
+                continue
+            exit_pose = layer["to"] if shot["frames"] == 1 else layer.get("end", layer["to"])
+            for label, coords in (("entry", layer["to"]), ("exit", exit_pose)):
+                u, v, span, _ = pose(coords)
+                radius_x = (span * height / 2) / width
+                radius_y = span / 2
+                if (u - radius_x < -1e-6 or u + radius_x > 1 + 1e-6
+                        or v - radius_y < -1e-6 or v + radius_y > 1 + 1e-6):
+                    raise ValueError(
+                        f"Shot {index}: locked rim is cropped by the canvas at {label}. "
+                        f"At {width}x{height} a centered disk fills the width at span="
+                        f"{width / height:.4f}"
+                    )
 
 
 def validate_assets(assets, root, used):
@@ -172,12 +209,18 @@ def validate_assets(assets, root, used):
             width = asset.get("width", w)
             if type(width) not in (int, float) or not math.isfinite(width) or width <= 0:
                 raise ValueError(f"{key}: width must be a positive finite number")
-            if not (0 <= x < width and 0 <= y < width * h / w and span > 0):
+            proxy_h = width * h / w
+            if not (0 <= x < width and 0 <= y < proxy_h and span > 0):
                 raise ValueError(f"{key}: mark outside source or invalid span")
             if asset.get("mask") not in (None, "circle"):
                 vector(asset["mask"], (3,), key + " circular matte [x,y,diameter]")
                 if asset["mask"][2] <= 0:
                     raise ValueError(f"{key}: invalid matte diameter")
+            if asset.get("mask"):
+                mx, my, diameter = (x, y, span) if asset["mask"] == "circle" else asset["mask"]
+                radius = diameter / 2
+                if mx - radius < -1 or my - radius < -1 or mx + radius > width + 1 or my + radius > proxy_h + 1:
+                    raise ValueError(f"{key}: circular mask leaves the source")
             if "polygon" in asset:
                 if len(asset["polygon"]) < 3:
                     raise ValueError(f"{key}: a matte requires three or more points")
@@ -185,8 +228,13 @@ def validate_assets(assets, root, used):
                     vector(point, (2,), key + " matte vertex")
             if "crop" in asset:
                 a, b, c, d = vector(asset["crop"], (4,), key + " crop")
-                if not (0 <= a <= x < c <= width and 0 <= b <= y < d <= width * h / w + 1):
+                if not (0 <= a <= x < c <= width and 0 <= b <= y < d <= proxy_h + 1):
                     raise ValueError(f"{key}: crop must contain mark and fit the source")
+                if asset.get("mask"):
+                    mx, my, diameter = (x, y, span) if asset["mask"] == "circle" else asset["mask"]
+                    radius = diameter / 2
+                    if not (a <= mx - radius and mx + radius <= c and b <= my - radius and my + radius <= d):
+                        raise ValueError(f"{key}: crop must contain the full circular mask")
             if "ink" in asset:
                 lo, hi = vector(asset["ink"], (2,), key + " ink")
                 if not 0 <= lo < hi <= 255:
@@ -402,7 +450,144 @@ def proofs(pairs, work):
             file = work / f"cuts-{i//12:02}.jpg"
             Image.fromarray(np.vstack(rows)).save(file, quality=94)
             pages.append(str(file))
+    if pairs:
+        before, after = pairs[-1][0][1], pairs[0][1][0]
+        path = work / "loop.jpg"
+        Image.fromarray(np.hstack((before, cv2.addWeighted(before, .5, after, .5, 0), after))).save(path, quality=94)
+        pages.append(str(path))
     return pages
+
+
+def plan_warnings(plan, sources, credits, width, height):
+    """Surface the failures that thumbnails and a clean decode hide."""
+    from marks import first_pose, source_covers
+    warnings = []
+    canvas = [width, height]
+    stamped = 0
+    masked = 0
+    for key, source in sources.items():
+        asset = plan["assets"][key]
+        if not asset.get("mask"):
+            continue
+        masked += 1
+        pose = first_pose(plan, key)
+        if not pose:
+            continue
+        with Image.open(source) as original:
+            image = ImageOps.exif_transpose(original)
+            proxy_w = asset.get("width") or image.width
+            proxy_h = max(1, round(proxy_w * image.height / image.width))
+        if source_covers(asset, (proxy_w, proxy_h), pose, canvas):
+            stamped += 1
+            warnings.append(
+                f"{key}: source can cover the canvas; a circle mask will stamp the subject on a flat field"
+            )
+    if masked and stamped == masked and all("background" in shot for shot in plan["shots"]):
+        warnings.append("every masked shot sits on a flat field; prefer full-bleed surroundings when the source can cover")
+    for entry in credits:
+        if not entry.get("license"):
+            warnings.append(f"{entry['source']}: missing license in the sidecar")
+    if plan.get("loop") and plan.get("audio", {}).get("music", {}).get("fadeOut"):
+        warnings.append("loop films should not fade the bed out")
+    return warnings
+
+
+def blend_frames(a, b):
+    return ((a.astype(np.uint16) + b.astype(np.uint16)) // 2).astype(np.uint8)
+
+
+def write_stills(plan_path, out, preview=False, at=None):
+    """Delivery-size beat frames, true cut seams, loop and phone sheets."""
+    plan_path = Path(plan_path)
+    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    root = plan_path.parent / plan.get("root", ".")
+    sources = validate(plan, root)
+    width, total_height, header, height = output_geometry(plan, preview)
+    compositor = Compositor(plan["assets"], sources, width, height, plan.get("sequences"), root)
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    starts, lasts, mids = [], [], []
+    start = 0
+    report = []
+    for index, shot in enumerate(plan["shots"]):
+        last = shot["frames"] - 1
+        mid = last // 2
+        opened = compositor.picture(shot, 0)
+        middle = compositor.picture(shot, mid)
+        closed = compositor.picture(shot, last)
+        open_path = out / f"shot-{index:02d}-f{start:03d}.jpg"
+        mid_path = out / f"shot-{index:02d}-mid-f{start + mid:03d}.jpg"
+        last_path = out / f"shot-{index:02d}-last-f{start + last:03d}.jpg"
+        Image.fromarray(opened).save(open_path, quality=92)
+        Image.fromarray(middle).save(mid_path, quality=92)
+        Image.fromarray(closed).save(last_path, quality=92)
+        starts.append(opened)
+        mids.append(middle)
+        lasts.append(closed)
+        report.append({
+            "shot": index,
+            "frame": start,
+            "mid": start + mid,
+            "last": start + last,
+            "file": open_path.name,
+            "midFile": mid_path.name,
+            "lastFile": last_path.name,
+        })
+        start += shot["frames"]
+    overlays, seams = [], []
+    tile_w, tile_h = (270, 480) if height > width else (360, 202)
+    count = len(plan["shots"])
+    for index in range(count):
+        outgoing = lasts[index]
+        incoming = starts[(index + 1) % count]
+        blend = blend_frames(outgoing, incoming)
+        overlay_path = out / f"overlay-{index:02d}.jpg"
+        seam_path = out / f"seam-{index:02d}.jpg"
+        Image.fromarray(blend).save(overlay_path, quality=92)
+        Image.fromarray(np.hstack([
+            proof_tile(outgoing, tile_w, tile_h),
+            proof_tile(blend, tile_w, tile_h),
+            proof_tile(incoming, tile_w, tile_h),
+        ])).save(seam_path, quality=94)
+        overlays.append(overlay_path.name)
+        seams.append(seam_path.name)
+    Image.open(out / seams[-1]).save(out / "loop.jpg", quality=94)
+    phone_w = 360
+    phone_h = max(1, round(phone_w * height / width))
+    phone = np.hstack([proof_tile(frame, phone_w, phone_h) for frame in mids])
+    Image.fromarray(phone).save(out / "phone.jpg", quality=92)
+    at_files = []
+    if at:
+        cursor = 0
+        bounds = []
+        for shot in plan["shots"]:
+            bounds.append((cursor, cursor + shot["frames"], shot))
+            cursor += shot["frames"]
+        for frame in at:
+            if type(frame) is not int or not 0 <= frame < cursor:
+                raise ValueError(f"stills --at frame {frame} is outside the edit")
+            shot_index = next(i for i, (a, b, _) in enumerate(bounds) if a <= frame < b)
+            local = frame - bounds[shot_index][0]
+            picture = compositor.picture(bounds[shot_index][2], local)
+            path = out / f"at-f{frame:03d}.jpg"
+            Image.fromarray(picture).save(path, quality=92)
+            at_files.append(path.name)
+    first = starts[0]
+    empty = float(first.std()) < 2.0
+    payload = {
+        "directory": str(out),
+        "size": f"{width}x{total_height}",
+        "shots": report,
+        "overlays": overlays,
+        "seams": seams,
+        "loop": str(out / "loop.jpg"),
+        "phone": str(out / "phone.jpg"),
+        "at": at_files,
+        "loopPlan": plan.get("loop", False),
+        "firstFrameEmpty": empty,
+    }
+    (out / "stills.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return payload
 
 
 def motion_proof(compositor, shots, work):
@@ -523,11 +708,16 @@ def _render(args):
     pages = proofs(pairs, args.work)
     if args.preview:
         pages.extend(motion_proof(compositor, shots, args.work))
+    stills = write_stills(args.plan, args.work / "stills", preview=False)
+    pages.extend([stills["directory"], stills["loop"]])
     (args.work / "matchcut.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     credit_file = args.work / "credits.json" if args.preview else args.out.with_suffix(".credits.json")
     credit_file.write_text(json.dumps(credits, indent=2), encoding="utf-8")
+    full_w, _, _, full_h = output_geometry(plan, False)
+    warnings = plan_warnings(plan, sources, credits, full_w, full_h)
     return dict(film=None if args.preview else str(args.out), frames=count, fps=fps, duration=count/fps,
-                shots=len(shots), size=dimensions, proofs=pages, credits=str(credit_file))
+                shots=len(shots), size=dimensions, proofs=pages, credits=str(credit_file),
+                warnings=warnings)
 
 
 if __name__ == "__main__":

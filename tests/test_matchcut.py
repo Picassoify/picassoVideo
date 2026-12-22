@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from matchcut import Compositor, interpolate, read_image, transform, validate
+from matchcut import Compositor, check_locked_rims, interpolate, read_image, transform, validate
 
 
 class LandmarkTests(unittest.TestCase):
@@ -90,6 +90,55 @@ class LandmarkTests(unittest.TestCase):
         self.asset("unmarked", None, [.5, .5, .8])
         with self.assertRaisesRegex(ValueError, "unmarked mark"):
             self.compositor()
+
+    def test_locked_rim_cannot_leave_a_vertical_canvas(self):
+        with self.assertRaisesRegex(ValueError, "locked rim is cropped"):
+            check_locked_rims(
+                {"assets": {"disk": {"mask": "circle"}},
+                 "shots": [{"frames": 2, "layers": [{"asset": "disk", "lock": "rim", "to": [0.5, 0.5, 0.94]}]}]},
+                1080, 1920,
+            )
+        check_locked_rims(
+            {"assets": {"disk": {"mask": "circle"}},
+             "shots": [{"frames": 2, "layers": [{"asset": "disk", "lock": "rim", "to": [0.5, 0.46, 0.5]}]}]},
+            1080, 1920,
+        )
+
+    def test_loop_compares_the_closing_exit_to_the_opening_entry(self):
+        Image.new("RGB", (80, 80), "white").save(self.root / "disk.png")
+        self.plan.update({
+            "loop": True,
+            "canvas": [180, 320],
+            "assets": {"disk": {"file": "disk.png", "mark": [40, 40, 60], "mask": "circle"}},
+            "shots": [
+                {"frames": 2, "layers": [{"asset": "disk", "lock": "rim", "to": [0.5, 0.5, 0.4]}]},
+                {"frames": 2, "layers": [{"asset": "disk", "lock": "rim", "to": [0.5, 0.5, 0.4]}]},
+            ],
+        })
+        validate(self.plan, self.root)
+        self.plan["shots"][1]["layers"][0]["to"] = [0.5, 0.5, 0.3]
+        with self.assertRaisesRegex(ValueError, "drifts"):
+            validate(self.plan, self.root)
+
+    def test_circle_mask_crop_must_keep_the_rim(self):
+        Image.new("RGB", (100, 100), "red").save(self.root / "disk.png")
+        self.assets["disk"] = {
+            "file": "disk.png", "mark": [50, 50, 40], "mask": "circle", "crop": [40, 40, 60, 60],
+        }
+        self.layers.append({"asset": "disk", "to": [0.5, 0.5, 0.4]})
+        with self.assertRaisesRegex(ValueError, "circular mask"):
+            validate(self.plan, self.root)
+
+    def test_picture_is_independent_of_seek_order(self):
+        Image.new("RGB", (80, 80), "navy").save(self.root / "disk.png")
+        self.asset("disk", [40, 40, 50], [0.5, 0.5, 0.4], mask="circle")
+        shot = {"frames": 6, "layers": [{"asset": "disk", "to": [0.4, 0.5, 0.3], "end": [0.6, 0.5, 0.5]}]}
+        renderer = self.compositor()
+        forward = renderer.picture(shot, 4)
+        renderer.picture(shot, 0)
+        renderer.picture(shot, 5)
+        reverse = renderer.picture(shot, 4)
+        np.testing.assert_array_equal(forward, reverse)
 
     def test_push_preserves_authored_endpoints(self):
         layer = {"to": [.3, .65, .25], "end": [.5, .5, 1, 30]}

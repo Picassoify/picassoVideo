@@ -43,6 +43,9 @@ node src/cli.mjs sheet ../picassoDesign/videoInspiration/benkaluza-matchcut.mp4 
 node src/cli.mjs archive search "rose window cathedral"
 node src/cli.mjs archive fetch "full moon"
 node src/cli.mjs board --images scratch/archive --out scratch/board
+node src/cli.mjs marks --plan scratch/edit.json --out scratch/marks
+node src/cli.mjs stills --plan scratch/edit.json --out scratch/stills
+node src/cli.mjs check --plan scratch/edit.json --out scratch/check
 node src/cli.mjs matchcut --plan scratch/edit.json --preview --out scratch/renders/matchcut.mp4
 node src/cli.mjs matchcut --plan scratch/edit.json --out scratch/renders/matchcut.mp4
 node src/cli.mjs verify scratch/renders/matchcut.mp4
@@ -50,7 +53,7 @@ node src/cli.mjs cutout --plan scratch/edit.json --asset pose1 --out scratch/cut
 node src/cli.mjs frames --plan scratch/edit.json --sequence stride --out scratch/frames/stride
 ```
 
-`board --images` replaces the old automatic image-list workflow. Open the numbered boards and grids, then write `scratch/edit.json` using the [plan example](skills/picasso-video/SKILL.md). Name the same `lock` on both sides of a fixed handoff to reject accidental changes of center or span. Inspect `scratch/matchcut/<name>/cuts-*.jpg` and `motion-*.jpg` before export. Each cut row shows the last outgoing frame, an overlay for checking registration, and the first incoming frame. Correct the plan and repeat.
+`board --images` replaces the old automatic image-list workflow. Open the numbered boards and grids, then write `scratch/edit.json` using the [plan example](skills/picasso-video/SKILL.md). Run `marks` and open every authored circle before preview. Name the same `lock` on both sides of a fixed handoff to reject accidental changes of center or span. Set `"loop": true` when the film must return to its first frame. Inspect delivery-size `stills`, then `cuts-*.jpg` and `motion-*.jpg` in the `--work` folder. Each cut row shows the last outgoing frame, an overlay for checking registration, and the first incoming frame. Correct the plan and repeat.
 
 `node src/cli.mjs demo` rebuilds the local 28-second archive edit from `scratch/curated-archive`. It requires the original stills and writes an editable `scratch/renders/demo-plan.json`, movie, credits, sheet and, when the reference is present, a synchronized comparison. Edit a copy of the plan and run `matchcut --plan` to keep changes. `demo` regenerates its own plan.
 

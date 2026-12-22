@@ -58,10 +58,16 @@ def audio_sources(plan, root, click):
 
     if "music" in spec:
         music = spec["music"]
-        source(music,{"file","gain","start","fadeIn","fadeOut"})
+        source(music,{"file","gain","start","fadeIn","fadeOut","loop","loopFade"})
         level(music.get("start",0),"start",86400)
         for field in ("fadeIn","fadeOut"):
             level(music.get(field,0),field,count/plan["fps"])
+        if "loop" in music and type(music["loop"]) is not bool:
+            raise ValueError("music.loop must be true or false")
+        if music.get("loop"):
+            if music.get("fadeIn") or music.get("fadeOut"):
+                raise ValueError("A looping bed cannot fade in or out")
+            level(music.get("loopFade",0.12),"loopFade",min(1, count/plan["fps"]/2))
     if not isinstance(spec.get("effects",[]),list) or not isinstance(spec.get("focus",[]),list):
         raise ValueError("effects and focus must be lists")
     for fx in spec.get("effects",[]):
@@ -95,10 +101,19 @@ def authored_mix(track, spec, root, fps):
     length = len(track)
     if "music" in spec:
         music = spec["music"]
-        bed = decode(root/music["file"],length/RATE+.1,music.get("start",0))
-        if len(bed)<length:
+        fade = round(music.get("loopFade", 0.12) * RATE) if music.get("loop") else 0
+        need = length + fade
+        bed = decode(root/music["file"], need/RATE+.1, music.get("start",0))
+        if len(bed) < need:
             raise ValueError("Music does not cover the edit from the supplied start time")
-        track[:] = bed[:length]*music.get("gain",1)
+        if music.get("loop"):
+            wrapped = bed[:length].copy()
+            if fade:
+                weights = np.linspace(0, 1, fade, dtype=np.float32)[:, None]
+                wrapped[:fade] = bed[:fade] * weights + bed[length:length+fade] * (1 - weights)
+            track[:] = wrapped * music.get("gain",1)
+        else:
+            track[:] = bed[:length]*music.get("gain",1)
         times = np.arange(length)/RATE
         if spec.get("focus"):
             depth = np.zeros(length)

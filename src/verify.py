@@ -129,6 +129,8 @@ def verify(path, *, fps=None, size=None, frames=None, require_audio=False):
             warnings.append(f"Possible audio clipping: sample peak {peak:.1f} dBFS")
         if peak == -math.inf:
             peak = loudness = None  # Digital silence, not a JSON infinity.
+        elif loudness is not None and loudness < -24:
+            warnings.append(f"Quiet mix: {loudness:.1f} LUFS; phone playback will bury this bed")
     for stream, seconds, label in ((video, video_s, "video"), (audio, audio_s, "audio"),
                                    (container, max(video_s, audio_s or 0), "container")):
         if stream and float(stream.get("duration", 0)) - seconds > tolerance + 1e-6:

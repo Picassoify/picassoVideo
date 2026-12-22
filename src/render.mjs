@@ -43,6 +43,13 @@ export function python(script, args) {
   ]);
 }
 
+export function pythonStatus(script, args) {
+  const windows = process.platform === "win32";
+  const cmd = windows ? "py" : "python3";
+  const argv = [...(windows ? ["-3"] : []), path.join(videoRoot, "src", script), ...args];
+  return spawnSync(cmd, argv, { encoding: "utf8", stdio: "pipe" });
+}
+
 export function renderMatchcut({ plan, out, preview = false, work }) {
   work ??= scratchDir("matchcut", path.parse(out).name);
   const edit = JSON.parse(fs.readFileSync(plan,"utf8").replace(/^\uFEFF/,""));

@@ -5,7 +5,7 @@ import { downloadResult, searchCommons } from "./archive.mjs";
 import { ingestInspiration } from "./ingest.mjs";
 import { doctor, library } from "./library.mjs";
 import { resolveDesign, scratchDir, videoRoot } from "./paths.mjs";
-import { concatVideos, extractSheet, python, renderMatchcut, renderTitle } from "./render.mjs";
+import { concatVideos, extractSheet, python, pythonStatus, renderMatchcut, renderTitle } from "./render.mjs";
 
 function print(data) {
   process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
@@ -33,7 +33,8 @@ function argsAfter(flag) {
 const cmd = process.argv[2] || "help";
 const flags = {
   root: [], doctor: [], ingest: [], library: ["kind","limit"], archive: ["limit"],
-  board: ["images","out","width"], matchcut: ["plan","out","preview","work"],
+  board: ["images","out","width"], marks: ["plan","out"], stills: ["plan","out","preview","at"],
+  check: ["plan","out","strict","film"], matchcut: ["plan","out","preview","work"],
   cutout: ["plan","asset","out"], frames: ["plan","sequence","out"],
   title: ["text","out"], concat: ["files","out"], sheet: ["out"],
   demo: ["preview"], "launch-demo": ["preview","music","out",...Array.from({length:8},(_,i)=>`v${i+1}`)]
@@ -99,6 +100,27 @@ if (cmd === "root") {
   const images = argsAfter("--images");
   if (!images.length) throw new Error("usage: board --images folder-or-stills --out scratch/board");
   print(JSON.parse(python("board.py", [...images, "--width",arg("--width","1000"),"--out", arg("--out", scratchDir("board"))])));
+} else if (cmd === "marks" || cmd === "stills") {
+  const plan = arg("--plan");
+  if (!plan) throw new Error(`usage: ${cmd} --plan scratch/edit.json --out scratch/${cmd}\nFix: pass the authored edit.json`);
+  const out = arg("--out", path.join(path.dirname(path.resolve(plan)), cmd));
+  const extra = [];
+  if (cmd === "stills" && process.argv.includes("--preview")) extra.push("--preview");
+  if (cmd === "stills" && arg("--at")) extra.push("--at", arg("--at"));
+  print(JSON.parse(python(`${cmd}.py`, ["--plan", plan, "--out", out, ...extra])));
+} else if (cmd === "check") {
+  const plan = arg("--plan");
+  if (!plan) throw new Error("usage: check --plan scratch/edit.json [--out scratch/check] [--film film.mp4] [--strict]\nFix: validate the plan before encoding");
+  const out = arg("--out", path.join(path.dirname(path.resolve(plan)), "check"));
+  const extra = [];
+  if (process.argv.includes("--strict")) extra.push("--strict");
+  if (arg("--film")) extra.push("--film", arg("--film"));
+  const result = pythonStatus("check.py", ["--plan", plan, "--out", out, ...extra]);
+  if (result.stdout) process.stdout.write(result.stdout.endsWith("\n") ? result.stdout : `${result.stdout}\n`);
+  if (result.status !== 0) {
+    if (result.stderr) console.error(result.stderr.trim());
+    process.exitCode = 1;
+  }
 } else if (cmd === "matchcut") {
   const plan = arg("--plan");
   const out = arg("--out", path.join(scratchDir("renders"), "matchcut.mp4"));
@@ -179,6 +201,9 @@ if (cmd === "root") {
       "archive search <query>",
       "archive fetch <query>",
       "board --images folder-or-stills [--width 1000] --out scratch/board",
+      "marks --plan scratch/edit.json --out scratch/marks",
+      "stills --plan scratch/edit.json [--preview] [--at 0,65,66] --out scratch/stills",
+      "check --plan scratch/edit.json [--out scratch/check] [--film film.mp4] [--strict]",
       "matchcut --plan scratch/edit.json [--preview] [--work proofs] --out scratch/renders/matchcut.mp4",
       "cutout --plan scratch/edit.json --asset subject --out scratch/cutouts/subject.png",
       "frames --plan scratch/edit.json --sequence walk --out scratch/frames/walk",
