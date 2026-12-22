@@ -2,6 +2,11 @@
   <img src="assets/ip-wordmark.svg" alt="Picasso" width="320">
 </p>
 
+<p align="center">
+  <img src="https://github.com/Picassoify/.github/blob/main/picasso.gif?raw=true" alt="Picassoify" />
+</p>
+
+
 # picassoVideo
 
 Local, model-directed video tools.
