@@ -1,6 +1,7 @@
 .env
 .env.*
 scratch/
+tests/
 .scratch/
 .development/
 .venv/

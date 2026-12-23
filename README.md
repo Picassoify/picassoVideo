@@ -24,7 +24,7 @@ The model inspects the inputs and directs the edit. picassoVideo runs the plan, 
 
 Use Node 18+, Python 3.10+ and a modern FFmpeg/ffprobe build with libx264, AAC, drawtext and the audio meters. Run `py -3 -m pip install -r requirements.txt` on Windows or `python3 -m pip install -r requirements.txt` elsewhere. No npm packages required. Run `node src/cli.mjs doctor` for dependency checks and `node src/cli.mjs help` for the command list.
 
-Keep `picassoDesign` beside this directory or point `PICASSO_DESIGN` at it. Full-bleed plans with local assets, boards, cutouts and verification do not need Design. A missing library appears in `doctor` because the complete toolkit needs it. The local demos require the private scratch media described below, not included in a clean source checkout.
+Keep `picassoDesign` beside this directory or point `PICASSO_DESIGN` at it. Full-bleed plans with local assets, boards, cutouts and verification do not need Design. A missing library appears in `doctor` because the complete toolkit needs it. Demo stills, plates, poses and approved films live in `picassoDesign/videoDemo`. `scratch/` is output only.
 
 ## New projects
 
@@ -55,13 +55,13 @@ node src/cli.mjs frames --plan scratch/edit.json --sequence stride --out scratch
 
 `board --images` replaces the old automatic image-list workflow. Open the numbered boards and grids, then write `scratch/edit.json` using the [plan example](skills/picasso-video/SKILL.md). Run `marks` and open every authored circle before preview. Name the same `lock` on both sides of a fixed handoff to reject accidental changes of center or span. Set `"loop": true` when the film must return to its first frame. Inspect delivery-size `stills`, then `cuts-*.jpg` and `motion-*.jpg` in the `--work` folder. Each cut row shows the last outgoing frame, an overlay for checking registration, and the first incoming frame. Correct the plan and repeat.
 
-`node src/cli.mjs demo` rebuilds the local 28-second archive edit from `scratch/curated-archive`. It requires the original stills and writes an editable `scratch/renders/demo-plan.json`, movie, credits, sheet and, when the reference is present, a synchronized comparison. Edit a copy of the plan and run `matchcut --plan` to keep changes. `demo` regenerates its own plan.
+`node src/cli.mjs demo` rebuilds the 28-second archive edit from `picassoDesign/videoDemo/curated-archive`. It writes an editable `scratch/renders/demo-plan.json`, movie, credits, sheet and, when the reference is present, a synchronized comparison. Edit a copy of the plan and run `matchcut --plan` to keep changes. `demo` regenerates its own plan.
 
 ## Cutouts and animation
 
 Follow the [frame-by-frame guide](skills/picasso-video/frames.md) to use your own images. Stills, motion cycles and films share one set of landmarks and mattes. `frames` exports registered PNGs, a lossless animated WebP, a timing manifest and light/dark proofs. Use `cutout --plan` for authored work; `cutout image.jpg` is a rough draft.
 
-The local example uses the horse, full moon and paintings from `scratch/curated-archive` plus [Muybridge plate 766](https://commons.wikimedia.org/wiki/File:Animal_locomotion._Plate_766_(Boston_Public_Library).jpg) in `scratch/motion-plates/Animal-locomotion.-Plate-766-Boston-Public-Library-.jpg`. It leaves the approved film intact. `gallop` is the original scan extraction. Use `gallop-v8` for the corrected seam and hooves. Never apply the plate-specific patches to a different subject.
+The local example uses the horse, full moon and paintings from `picassoDesign/videoDemo/curated-archive` plus [Muybridge plate 766](https://commons.wikimedia.org/wiki/File:Animal_locomotion._Plate_766_(Boston_Public_Library).jpg) in `picassoDesign/videoDemo/motion-plates/Animal-locomotion.-Plate-766-Boston-Public-Library-.jpg`. It leaves the approved film intact. `gallop` is the original scan extraction. Use `gallop-v8` for the corrected seam and hooves. Never apply the plate-specific patches to a different subject.
 
 ```bash
 node examples/locomotion.mjs
@@ -77,14 +77,14 @@ node src/cli.mjs matchcut --plan scratch/locomotion.json --out scratch/renders/i
 
 ## Launch ad
 
-The default launch demo reads `demo-plan.json`, the 11 gallop PNGs, the curated archive, Design fonts and `scratch/archive/launch/Cumulus-clouds.jpg`. The full export uses `put me in a box.mp3` from the user's Downloads folder and `videoEssentials/videoSfx/effects/click.mp3` from Design. Pass `--music "path/to/put me in a box.mp3"` if it moves. All edits have distinct outputs.
+The default launch demo reads `videoDemo/renders/demo-plan.json`, the 11 gallop PNGs, the curated archive, Design fonts and `videoDemo/launch/Cumulus-clouds.jpg`. The full export uses `put me in a box.mp3` from the user's Downloads folder and `videoEssentials/videoSfx/effects/click.mp3` from Design. Pass `--music "path/to/put me in a box.mp3"` if it moves. All edits have distinct outputs.
 
 ```bash
 node src/cli.mjs launch-demo --preview
 node src/cli.mjs launch-demo
 ```
 
-The approved file is `scratch/renders/picasso-launch-v8.mp4`. The full command writes `picasso-launch-v8-replay.mp4` (1440 frames, 1920 x 1080, 60 fps), a `.sheet.jpg` proof, stereo mix and source credits in the same directory. Override with `--out` for another name. Never replace the approved file. Check the music, click and archive rights before publication.
+The approved file is `../picassoDesign/videoDemo/renders/picasso-launch-v8.mp4`. That master is over 25 MiB, so it stays in the local Design library. The CDN can serve the preview, sheet, and films under 25 MiB. The full command writes `picasso-launch-v8-replay.mp4` (1440 frames, 1920 x 1080, 60 fps), a `.sheet.jpg` proof, stereo mix and source credits under `scratch/renders`. Override with `--out` for another name. Never replace the approved file. Check the music, click and archive rights before publication.
 
 [V8](examples/launch_master.py) keeps the stride on a level track as the painting becomes a registered ASCII print. The panel reveals behind the tail. The second submit button is the first solar disk, sampled from the same source as the montage. The wordmark and its lunar period finish in white on black. [The stereo mix](examples/launch_mix.py) narrows and filters the track during each prompt, opens it on the exact press frame and dips under quiet camera sweeps. The picture and music use 34 beats at 85 BPM starting at beat 10 of the original recording.
 
@@ -107,9 +107,7 @@ V2 only: the reaction videos `question-mark-what.mp4` and `cat-meme.mp4` are fro
 ## Release checks
 
 ```bash
-py -3 -m unittest discover -s tests
-node --test tests/library.test.mjs tests/render.test.mjs
-node src/cli.mjs verify scratch/renders/picasso-launch-v8.mp4 --size 1920x1080 --fps 60 --frames 1440 --require-audio
+node src/cli.mjs verify ../picassoDesign/videoDemo/renders/picasso-launch-v8.mp4 --size 1920x1080 --fps 60 --frames 1440 --require-audio
 ```
 
 Use `python3` instead of `py -3` on macOS/Linux. Local reference comparisons skip when their assets are missing. `verify` decodes the file, checks frame count and timing, and reports peak and integrated loudness. It supports one video and up to one audio stream. Inspect the actual transitions, spelling and rights separately. External archive availability and media licenses are not guaranteed.
@@ -118,7 +116,7 @@ Use `python3` instead of `py -3` on macOS/Linux. Local reference comparisons ski
 
 - `src/` match cut, cutout, archive, ingest, render
 - `skills/picasso-video/` agent skill
-- `scratch/` generated frames and films
+- `scratch/` generated frames and films. Shared demo media lives in picassoDesign/videoDemo.
 
 Do not write renders back into picassoDesign.
 

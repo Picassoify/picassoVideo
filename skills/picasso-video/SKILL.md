@@ -11,7 +11,7 @@ description: >-
 
 First install is [projectPicasso](https://github.com/Picassoify/projectPicasso): `npx picassoify setup`, then clone this repo. This file is the layer guide once `picassoVideo` is on disk.
 
-You are the editor. Use the vision capabilities of the model running this skill in Cursor, Codex, or Claude. The CLI supplies measurable images, transforms and timing. You choose the sources, the shared shape and the cut. Work from actual pixels. If you cannot inspect images, surface that limitation before rendering.
+You are the editor and the worker. Use the vision capabilities of the model running this skill in Cursor, Codex, Claude, or Gemini. The CLI supplies measurable images, transforms and timing. You choose the sources, the shared shape and the cut. The tools do not write the brief or invent the film. Work from actual pixels. If you cannot inspect images, surface that limitation before rendering.
 
 ## Start
 
@@ -36,7 +36,7 @@ Before building a product interaction or vector effect, query Design by behavior
 
 ## Match cut
 
-Use the approved `scratch/renders/demo-matchcut.mp4` as a quality reference when present. Inspect `scratch/renders/match-pairs.jpg` or step through frames 68/69, 174/175, 364/365 and 667/668: pupil to eclipse, painted rider to photographic rider, painted sun to solar disk, moon to pearl. Carry that precision into a new sequence with its own subjects and pacing. When the local film is absent, use the same review criteria below.
+Use the approved `../picassoDesign/videoDemo/renders/demo-matchcut.mp4` as a quality reference when present. Inspect `../picassoDesign/videoDemo/renders/match-pairs.jpg` or step through frames 68/69, 174/175, 364/365 and 667/668: pupil to eclipse, painted rider to photographic rider, painted sun to solar disk, moon to pearl. Carry that precision into a new sequence with its own subjects and pacing. When the local film is absent, use the same review criteria below. The public CDN can serve those files under 25 MiB. Write new work to `scratch/`.
 
 1. Describe the edit as handoffs. For each cut name the outgoing contour and the incoming contour, where they meet, and which way they move. Example: a clock rim becomes a wheel; zoom toward a rider on its rim; the rider's torso becomes the pivot for a gallop. Two pictures of horses can be a bad match. A pupil and an eclipse can be a good one. Do not deliver a chain of frozen screenshots. Every shot needs motion in the scene: a push, drift, rotation, or a sequence. A locked rim can stay registered while the camera or subject moves. A still hold is only a one-frame insert or a short settle after a move.
 2. Search by the next detail you need. Open the candidates side by side. Keep the source and license sidecars. Favor sufficient resolution, clear silhouettes, matching perspective and enough room around the mark.
@@ -122,5 +122,7 @@ Inspect `uiSnippets`, `svgSnippets` and `videoEssentials` in Design. Adapt mecha
 Preview from the same frame function used for export. Inspect the moving type at full size, each side of a camera push, and each shape handoff. Fix clipped labels, mismatched spans or broken strides. Verify the encoded MP4, audio duration and peaks, and include the source credits with the film.
 
 ## Output
+
+Write titles and end-card lines with Taste `unslop.md`. Say what the film shows. Do not invent claims.
 
 Write to `scratch/`. Leave picassoDesign read-only. Use unique movie names and `--work` for independent proof folders. Do not overwrite V8 or another approved master. Verify after the last mux: `node src/cli.mjs verify scratch/renders/film.mp4 --fps 60 --size 1920x1080 --frames 1440 --require-audio` (substitute actual targets). Inspect the first and last frames, motion overlays and sound in context. Hand off the movie, plan or script, credits and any unresolved rights or review limits. A green technical report does not replace editorial review.

@@ -35,3 +35,14 @@ export function scratchDir(...parts) {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
+
+export function demoRoot() {
+  try {
+    const design = resolveDesign();
+    const demo = path.join(design, "videoDemo");
+    if (existsDir(demo)) return demo;
+  } catch {
+    // Fall through to local scratch for older checkouts.
+  }
+  return scratchDir();
+}

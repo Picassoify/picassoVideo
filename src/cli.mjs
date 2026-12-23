@@ -4,7 +4,7 @@ import path from "node:path";
 import { downloadResult, searchCommons } from "./archive.mjs";
 import { ingestInspiration } from "./ingest.mjs";
 import { doctor, library } from "./library.mjs";
-import { resolveDesign, scratchDir, videoRoot } from "./paths.mjs";
+import { demoRoot, resolveDesign, scratchDir, videoRoot } from "./paths.mjs";
 import { concatVideos, extractSheet, python, pythonStatus, renderMatchcut, renderTitle } from "./render.mjs";
 
 function print(data) {
@@ -61,8 +61,14 @@ if (Object.hasOwn(flags,cmd)) {
   if (out && formats[cmd] && !formats[cmd].includes(path.extname(out).toLowerCase())) {
     throw new Error(`Expected --out with ${formats[cmd].join(" or ")} extension`);
   }
-  const master = path.join(videoRoot,"scratch","renders","picasso-launch-v8.mp4");
-  if (out && path.resolve(out).toLowerCase() === master.toLowerCase() && fs.existsSync(master)) {
+  const masters = [
+    path.join(videoRoot,"scratch","renders","picasso-launch-v8.mp4"),
+    path.join(videoRoot,"..","picassoDesign","videoDemo","renders","picasso-launch-v8.mp4"),
+  ];
+  if (process.env.PICASSO_DESIGN) {
+    masters.push(path.join(process.env.PICASSO_DESIGN,"videoDemo","renders","picasso-launch-v8.mp4"));
+  }
+  if (out && masters.some((master) => fs.existsSync(master) && path.resolve(out).toLowerCase() === path.resolve(master).toLowerCase())) {
     throw new Error("V8 is the approved master. Export to a new --out path.");
   }
 }
@@ -172,12 +178,12 @@ if (cmd === "root") {
     ...(process.argv.includes("--preview") ? ["--preview"] : []),
   ]));
 } else if (cmd === "demo") {
-  const { demoPlan } = await import("./demo.mjs");
+  const { demoPlanFor } = await import("./demo.mjs");
   const dir = scratchDir("renders");
   const plan = path.join(dir, "demo-plan.json");
   const out = path.join(dir, "demo-matchcut.mp4");
   const preview = process.argv.includes("--preview");
-  fs.writeFileSync(plan, JSON.stringify(demoPlan(), null, 2));
+  fs.writeFileSync(plan, JSON.stringify(demoPlanFor(path.join(demoRoot(), "curated-archive")), null, 2));
   const result = renderMatchcut({ plan, out, preview });
   if (!preview) {
     result.sheet = path.join(dir, "demo-sheet.jpg");

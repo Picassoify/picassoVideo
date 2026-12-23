@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 
-from picasso_launch import ROOT, FILMS, ARCHIVE, SCRATCH, Footage, pointer
+from picasso_launch import ROOT, FILMS, ARCHIVE, SCRATCH, DEMO, Footage, pointer
 from launch import Art, W, H, CX, CY, cover, place, rounded, shadow, render, ease, progress, arrive
 from launch_fx import smear
 from launch_score import BEAT, SONG, score
@@ -71,7 +71,10 @@ class Studio:
         self.art = Art(design,ARCHIVE)
         self.type = self.art.type
         self.art.sources["music"] = self.music_path(design)
-        self.assets = json.loads((FILMS/"demo-plan.json").read_text("utf8"))["assets"]
+        plan_file = DEMO/"renders"/"demo-plan.json"
+        if not plan_file.is_file():
+            plan_file = FILMS/"demo-plan.json"
+        self.assets = json.loads(plan_file.read_text("utf8"))["assets"]
         for k in ("sun","fire","stone","compass","glass","dean","dial","time","boxers",
                   "wheel","flare","total","hazel","blue","earth","moon","print0"):
             file = self.assets[k]["file"]
@@ -98,7 +101,7 @@ class Studio:
         return design/"videoEssentials/videoSfx/music"/SONG
 
     def exposures(self):
-        return [Image.open(SCRATCH/"frames/gallop"/f"pose-{n:03}.png").convert("RGBA")
+        return [Image.open(DEMO/"frames/gallop"/f"pose-{n:03}.png").convert("RGBA")
                 for n in range(1,12)]
 
     def prepare_story(self):

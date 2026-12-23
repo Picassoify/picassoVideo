@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { demoPlan } from "../src/demo.mjs";
-import { scratchDir } from "../src/paths.mjs";
+import { demoRoot, scratchDir } from "../src/paths.mjs";
 
 const originals = demoPlan().assets;
 const assets = {};
@@ -11,7 +11,7 @@ const shots = [];
 const names = (prefix, count) => Array.from({ length: count }, (_, i) => prefix+i);
 for (const key of ["moon", "time", "stars", "turner", "sea", ...names("run",11),
                    ...names("print",11), ...names("light",11)]) {
-  assets[key] = { ...originals[key], file: `curated-archive/${originals[key].file}` };
+  assets[key] = { ...originals[key], file: path.join(demoRoot(), "curated-archive", originals[key].file) };
 }
 for (const [name, prefix] of [["gallop","run"],["gilt","light"],["plate","print"]]) {
   const poses = names(prefix,11);
@@ -56,7 +56,7 @@ const wingFill = [
 ];
 flight.forEach(([x,y,...crop],i) => {
   const source = {
-    file:"motion-plates/Animal-locomotion.-Plate-766-Boston-Public-Library-.jpg",
+    file: path.join(demoRoot(), "motion-plates", "Animal-locomotion.-Plate-766-Boston-Public-Library-.jpg"),
     crop, mark:[x,y,68], ink:i>=6 ? [86,114] : [110,140], median:3, fill:[wingFill[i]],
   };
   assets[`wing${i}`] = source;
@@ -92,7 +92,7 @@ shot(18, disc(.82,.92),cycle("wing",center(.32),center(.36)));
 shot(22, disc(.92),cycle("gallop",center(.36)));
 shot(22, cycle("plate",center(.36)));
 const plan = { fps:25, title:"In motion", subtitle:"Eadweard Muybridge, 1887",
-  credit:"Images from public archives", score:"archive", assets, sequences, shots };
+  credit:"Images from public archives", score:"archive", root: demoRoot(), assets, sequences, shots };
 const file = path.join(scratchDir(), "locomotion.json");
 fs.writeFileSync(file, JSON.stringify(plan, null, 2));
 console.log(file);

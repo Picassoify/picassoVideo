@@ -142,8 +142,8 @@ if __name__=="__main__":
     parser.add_argument("--preview",action="store_true")
     parser.add_argument("--out",type=Path,default=FILMS/"picasso-launch-v8-replay.mp4")
     args = parser.parse_args()
-    master = FILMS/"picasso-launch-v8.mp4"
-    if master.exists() and args.out.resolve()==master.resolve():
+    masters = [FILMS/"picasso-launch-v8.mp4", args.design/"videoDemo"/"renders"/"picasso-launch-v8.mp4"]
+    if any(master.exists() and args.out.resolve()==master.resolve() for master in masters):
         parser.error("V8 is approved. Export to a new --out path.")
     render(Master(args.design,args.music),args.out,args.preview,
            lambda path,design,frames,fps:final_mix(path,design,args.music,frames,fps))

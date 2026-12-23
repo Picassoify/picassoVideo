@@ -10,13 +10,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from launch_film import Film, ROOT, FILMS, W, H, CX, CY, ease, place, cover, render, progress
-from launch_studio import SCRATCH
 from launch_score import RATE
+from picasso_launch import DEMO
 
 
 BEAT = 60/85
 MUSIC = Path.home()/"Downloads"/"put me in a box.mp3"
-SKY = SCRATCH/"archive/launch/Cumulus-clouds.jpg"
+SKY = DEMO/"launch/Cumulus-clouds.jpg"
 INK = (20,26,12)
 OLIVE = (91,111,46)
 

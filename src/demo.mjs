@@ -192,3 +192,7 @@ export function demoPlan() {
   until(700, "pearl", portrait("pearl"), undefined, 0);
   return { root: "../curated-archive", fps: 25, score: "archive", assets, shots };
 }
+
+export function demoPlanFor(root) {
+  return { ...demoPlan(), root };
+}

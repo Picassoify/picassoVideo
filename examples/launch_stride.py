@@ -94,7 +94,8 @@ def export_approved():
     sys.path.insert(0,str(root/"src"))
     from cutout import export_cycle
     scratch = root/"scratch"
-    source = scratch/"frames/gallop"
+    design_demo = root.parent/"picassoDesign"/"videoDemo"
+    source = (design_demo/"frames/gallop") if (design_demo/"frames/gallop").is_dir() else scratch/"frames/gallop"
     manifest = json.loads((source/"frames.json").read_text("utf8"))
     names = [item["asset"] for item in manifest["poses"]]
     if names != [f"run{i}" for i in range(11)]:

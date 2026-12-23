@@ -6,7 +6,7 @@ Start with the brief: audience, platform, aspect, duration, what should be under
 
 V8 is the approved benchmark for execution. It is not the universal storyboard. For a film with no interface or music, skip those sections. Do not insert a demo prompt, dark palette, horse, effect, claim, logo or white ending into an unrelated brief.
 
-When local media is available, inspect the relevant region of `scratch/renders/picasso-launch-v8.mp4` (zero-based frames at 60 fps). Otherwise use these checks directly:
+When local media is available, inspect the relevant region of `../picassoDesign/videoDemo/renders/picasso-launch-v8.mp4` (zero-based frames at 60 fps). Otherwise use these checks directly:
 
 - **0 to 227:** enter the action with no redundant intro. Track one screen-space control. At 226/227, clear the pointer and glyph together. Expand from the measured rim, never from a new dot in the center. Check the pointer's tip, not the center of its bounding box.
 - **254 to 678:** a demo should show the change, not just label it. Show the input, manipulation and output with shared pixels where possible. Keep masks and children in their parent's space. Hide inactive layers before overlap.

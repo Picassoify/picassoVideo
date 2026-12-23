@@ -15,17 +15,18 @@ export function library(query, kind, limit = 6, root = resolveDesign()) {
   const results = [];
   for (const a of assets) {
     const group = a.kind === "snippet" ? a.id.split(":")[1] : a.kind;
+    const snippet = a.kind === "snippet" || a.kind === "ui" || a.kind === "svg" || a.hasDist;
     if (kind && kind !== group) continue;
     if (!a.path || /(^|[\\/])discouragement([\\/]|$)/i.test(a.path)) continue;
     const name = a.title || a.name || a.family || a.path;
     const title = name.toLowerCase();
-    const text = [title, a.path, a.description, ...(a.tags || [])].join(" ").toLowerCase();
+    const text = [title, a.path, a.description, a.look, ...(a.tags || [])].join(" ").toLowerCase();
     const hits = words.filter(word => text.includes(word));
     if (!hits.length) continue;
     const score = 10 * hits.length + hits.filter(word => title.includes(word)).length;
     const file = path.resolve(root, a.path);
     if (path.relative(root, file).startsWith("..") || !fs.existsSync(file)) continue;
-    const openRel = a.open || (a.kind === "snippet" && a.hasDist ? `${a.path}/dist/index.html` : a.path);
+    const openRel = a.open || (snippet && a.hasDist ? `${a.path}/dist/index.html` : a.path);
     const open = path.resolve(root, openRel);
     const result = {
       kind: group,
@@ -33,13 +34,14 @@ export function library(query, kind, limit = 6, root = resolveDesign()) {
       path: file,
       open: path.relative(root, open).startsWith("..") ? file : open,
       description: a.description || a.title || name,
-      look: a.description || a.title || name,
+      look: a.look || a.description || a.title || name,
       score,
     };
-    if (a.kind === "snippet") {
+    if (snippet) {
       const files = (a.files || []).filter(f => /\/(src|dist)\/[^/]+\.(js|ts|css|scss|html|svg|jsx|tsx)$/i.test(f));
-      result.sources = files.slice(0, 6).map(f => path.resolve(root, f))
+      result.sources = files.slice(0, 8).map(f => path.resolve(root, f))
         .filter(f => !path.relative(file, f).startsWith("..") && fs.existsSync(f));
+      result.reuse = "Read sources. Extract the mechanism. Rebuild with this project's copy, type, and color. Do not paste demo chrome.";
     }
     if (a.notes) result.notes = path.resolve(root, a.notes);
     if (a.licenseName) result.license = a.licenseName;
@@ -91,6 +93,14 @@ print(sys.version.split()[0], "OpenCV", cv2.__version__, "NumPy", numpy.__versio
       "videoEssentials/videoSfx/effects/click.mp3"]) fs.accessSync(path.join(root,item), fs.constants.R_OK);
     return root;
   });
-  const master = path.join(videoRoot,"scratch","renders","picasso-launch-v8.mp4");
-  return { ok: Object.values(checks).every(c => c.ok), checks, approvedReference: fs.existsSync(master) ? master : null };
+  let master = null;
+  try {
+    const designMaster = path.join(resolveDesign(), "videoDemo", "renders", "picasso-launch-v8.mp4");
+    if (fs.existsSync(designMaster)) master = designMaster;
+  } catch {}
+  if (!master) {
+    const local = path.join(videoRoot,"scratch","renders","picasso-launch-v8.mp4");
+    if (fs.existsSync(local)) master = local;
+  }
+  return { ok: Object.values(checks).every(c => c.ok), checks, approvedReference: master };
 }

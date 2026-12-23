@@ -83,14 +83,6 @@ const NOTES = {
     steal: ["Show the product doing the job", "Cut from UI to the person using it"],
     reject: ["Stock montage with no product"],
   },
-  "motto-player": {
-    kind: "player",
-    title: "Motto player capture",
-    summary:
-      "Dark player UI with a square artwork and transport controls. Useful as a media-player reference, not as a launch film.",
-    steal: ["Artwork stays the subject", "Controls stay quiet"],
-    reject: ["Using this dark player chrome as the default Picasso look"],
-  },
 };
 
 function extractFrames(source, cwd) {

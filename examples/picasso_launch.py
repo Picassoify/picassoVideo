@@ -17,7 +17,13 @@ from launch import (Art, W, H, CX, CY, PAPER, INK, RED, arrive, cover, ease, pla
                     pop, progress, render, rounded, shadow)
 
 SCRATCH = ROOT / "scratch"
-ARCHIVE = SCRATCH / "curated-archive"
+
+def _demo_root():
+    design = ROOT.parent / "picassoDesign" / "videoDemo"
+    return design if design.is_dir() else SCRATCH
+
+DEMO = _demo_root()
+ARCHIVE = DEMO / "curated-archive"
 FILMS = SCRATCH / "renders"
 STRIP = "The-Horse-in-Motion-high-res.jpg"
 STARS = "Van-Gogh---Starry-Night---Google-Art-Project.jpg"
@@ -32,7 +38,8 @@ WHEEL = "The-zoopraxiscope-Horse-galloping-LOC-13624980914.jpg"
 class Footage:
     """Read just the active picture band of the actual exported films."""
     def __init__(self, name):
-        self.path = FILMS / f"{name}.mp4"
+        design_film = DEMO / "renders" / f"{name}.mp4"
+        self.path = design_film if design_film.is_file() else FILMS / f"{name}.mp4"
         self.cap = cv2.VideoCapture(str(self.path))
         if not self.cap.isOpened():
             raise ValueError(f"Render {self.path.name} first")
@@ -92,10 +99,13 @@ class Spot:
         self.logo, self.arrow = mark(), pointer()
         self.motion = Footage("in-motion")
         self.match = Footage("demo-matchcut")
-        self.poses = [Image.open(SCRATCH / "frames/gallop" / f"pose-{i:03}.png").convert("RGBA")
+        self.poses = [Image.open(DEMO / "frames/gallop" / f"pose-{i:03}.png").convert("RGBA")
                       for i in range(1,12)]
         # Credit the actual portions used below, rather than both entire reels.
-        plan = json.loads((FILMS / "demo-plan.json").read_text("utf8"))
+        plan_file = DEMO / "renders" / "demo-plan.json"
+        if not plan_file.is_file():
+            plan_file = FILMS / "demo-plan.json"
+        plan = json.loads(plan_file.read_text("utf8"))
         for key in ["hazel","total","flare","sun","fire","stone","compass","glass",
                     "dean","dial","time","boxers","wheel","blue","earth","moon"]:
             file = plan["assets"][key]["file"]
