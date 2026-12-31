@@ -1,0 +1,1 @@
+Open [the dialogue guide](../../../picassoTaste/skills/picasso-video/dialogue.md) in a sibling checkout or `.cursor/skills/picasso-video/dialogue.md` after `node projectPicasso setup video`. The [source on GitHub](https://github.com/Picassoify/picassoTaste/blob/main/skills/picasso-video/dialogue.md) lives in Taste. Run production commands from the picassoVideo repo.

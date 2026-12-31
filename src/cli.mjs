@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { downloadResult, searchCommons } from "./archive.mjs";
 import { ingestInspiration } from "./ingest.mjs";
 import { doctor, library } from "./library.mjs";
@@ -32,12 +33,14 @@ function argsAfter(flag) {
 
 const cmd = process.argv[2] || "help";
 const flags = {
-  root: [], doctor: [], ingest: [], library: ["kind","limit"], archive: ["limit"],
+  direct: ["format","brief","plan","strict"], start: ["plan"], root: [], doctor: ["job"], ingest: [], library: ["kind","limit"], archive: ["limit"],
   board: ["images","out","width"], marks: ["plan","out"], stills: ["plan","out","preview","at"],
   check: ["plan","out","strict","film"], matchcut: ["plan","out","preview","work"],
   cutout: ["plan","asset","out"], frames: ["plan","sequence","out"],
   title: ["text","out"], concat: ["files","out"], sheet: ["out"],
-  demo: ["preview"], "launch-demo": ["preview","music","out",...Array.from({length:8},(_,i)=>`v${i+1}`)]
+  demo: ["preview"], "launch-demo": ["preview","music","out",...Array.from({length:8},(_,i)=>`v${i+1}`)],
+  capture: ["url","html","out","size","mobile"], stage: ["html","out","captions","audio","fps","frames","size"],
+  cut: ["film","start","end","out"], fit: ["film","out","crop","size","speed"], use: ["session","out"]
 };
 
 function terms(start) {
@@ -56,8 +59,11 @@ if (Object.hasOwn(flags,cmd)) {
     if (!flags[cmd].includes(flag.slice(2))) throw new Error(`Unknown flag for ${cmd}: ${flag}`);
     if (process.argv.indexOf(flag) !== process.argv.lastIndexOf(flag)) throw new Error(`Repeated flag: ${flag}`);
   }
+  if (cmd === "start" && process.argv.length !== (arg("--plan") ? 5 : 3)) {
+    throw new Error("Usage: start [--plan PLAN]");
+  }
   const out = arg("--out");
-  const formats = {title:[".mp4"],concat:[".mp4"],cutout:[".png"],sheet:[".png",".jpg",".jpeg"],"launch-demo":[".mp4"],matchcut:[".mp4"]};
+  const formats = {title:[".mp4"],concat:[".mp4"],cutout:[".png"],sheet:[".png",".jpg",".jpeg"],"launch-demo":[".mp4"],matchcut:[".mp4"],stage:[".mp4"],cut:[".mp4"],fit:[".mp4"],use:[".mp4"]};
   if (out && formats[cmd] && !formats[cmd].includes(path.extname(out).toLowerCase())) {
     throw new Error(`Expected --out with ${formats[cmd].join(" or ")} extension`);
   }
@@ -73,16 +79,52 @@ if (Object.hasOwn(flags,cmd)) {
   }
 }
 
-if (cmd === "root") {
+// Refresh is explicit. Lookup, validation and render must never walk unrelated projects.
+if (["direct","revision","survey","proxy","capture","stage","cut","fit","use"].includes(cmd)) {
+  const report = pythonStatus(cmd === "direct" ? "direction.py" : cmd + ".py", process.argv.slice(3));
+  if (report.stdout) print(JSON.parse(report.stdout));
+  if (report.status !== 0) {
+    if (report.stderr) console.error(report.stderr.trim());
+    process.exitCode = 1;
+  }
+} else if (cmd === "start") {
+  const plan = arg("--plan");
+  const brief = JSON.parse(python("memory.py", plan ? [path.resolve(plan)] : []));
+  print(brief);
+  if (brief.ok === false) process.exitCode = 1;
+} else if (["warm","status","review","play"].includes(cmd)) {
+  print(JSON.parse(python("session.py",process.argv.slice(2))));
+} else if (cmd === "root") {
   print({ video: videoRoot, design: resolveDesign() });
 } else if (cmd === "doctor") {
-  const report = doctor();
+  const report = doctor(arg("--job"));
   print(report);
   if (!report.ok) process.exitCode = 1;
 } else if (cmd === "verify") {
   print(JSON.parse(python("verify.py",process.argv.slice(3))));
 } else if (cmd === "library") {
-  print(library(terms(3),arg("--kind"),Number(arg("--limit",6))));
+  const query = terms(3), kind = arg("--kind"), limit = Number(arg("--limit",6));
+  if (!query || !Number.isInteger(limit) || limit<1 || limit>30) throw new Error("Supply a query and --limit 1..30");
+  if (kind==="spec") {
+    const home=path.dirname(videoRoot);
+    const roots=process.env.PICASSO_TASTE ? [path.resolve(process.env.PICASSO_TASTE)] :
+      ["picassoTaste","projectPicasso",".cursor",".agents"].map(d=>path.join(home,d));
+    const script=roots.map(d=>path.join(d,"skills","picasso-taste","scripts","specs.mjs")).find(f=>fs.existsSync(f));
+    if (!script) throw new Error("Run node projectPicasso spec <platform> or set PICASSO_TASTE to the Taste repo.");
+    const {specSearch}=await import(pathToFileURL(script).href);
+    print(specSearch(query,limit));
+    process.exit(0);
+  }
+  const root = resolveDesign();
+  const shared = path.join(root,"scripts","catalog.mjs");
+  if (fs.existsSync(shared)) {
+    const { openCatalog } = await import(pathToFileURL(shared).href);
+    const found = openCatalog(root)(query,kind,limit);
+    print(found);
+  } else {
+    // Older standalone Design checkouts only provide the raw asset list.
+    print(library(query,kind,limit,root));
+  }
 } else if (cmd === "ingest") {
   print({ refs: ingestInspiration() });
 } else if (cmd === "archive") {
@@ -200,8 +242,9 @@ if (cmd === "root") {
   print({
     commands: [
       "root",
-      "doctor",
+      "doctor [--job proxy|verify|revision|render]",
       "library <terms> [--kind ui|svg|sfx|video|video-asset|font|icon|texture|spec|knowledge|lut|inspiration] [--limit 6]",
+      "proxy --film scratch/job/master.mp4 [--edge 768]",
       "verify film.mp4 [--fps 60] [--size 1920x1080] [--frames 1440] [--require-audio]",
       "ingest",
       "archive search <query>",
@@ -210,12 +253,22 @@ if (cmd === "root") {
       "marks --plan scratch/edit.json --out scratch/marks",
       "stills --plan scratch/edit.json [--preview] [--at 0,65,66] --out scratch/stills",
       "check --plan scratch/edit.json [--out scratch/check] [--film film.mp4] [--strict]",
+      "warm --project DIR --plan edit.json [--film cut.mp4] [--preset portrait|story|action] [--intent TEXT] [--feedback TEXT] [--preference TEXT] [--keep TEXT] [--avoid TEXT]",
+      "direct --format NAME", "direct --brief FILE [--plan PLAN] [--strict]",
+      "start [--plan PLAN]", "survey --root scratch", "revision --before V1.mp4 --after V2.mp4 --hold 120:180 [--same-audio]", "play --project DIR", "status --project DIR",
+      "review --project DIR",
       "matchcut --plan scratch/edit.json [--preview] [--work proofs] --out scratch/renders/matchcut.mp4",
       "cutout --plan scratch/edit.json --asset subject --out scratch/cutouts/subject.png",
       "frames --plan scratch/edit.json --sequence walk --out scratch/frames/walk",
       "title --text \"Match cut\" --out title.mp4",
       "concat --files a.mp4 b.mp4 --out film.mp4",
       "sheet film.mp4 --out sheet.jpg",
+      "capture --url https://example.com --out scratch/capture [--size 1920x1080] [--mobile]",
+      "capture --html scratch/page.html --out scratch/capture",
+      "use --session scratch/use.json --out scratch/renders/use.mp4",
+      "cut --film scratch/source.mp4 --start 1.2 --end 4.0 --out scratch/cut.mp4",
+      "fit --film scratch/cut.mp4 --crop 0,0,1280,720 --size 1280x720 --speed 1 --out scratch/fit.mp4",
+      "stage --html scratch/film.html --out scratch/renders/film.mp4 [--captions scratch/captions.json] [--audio scratch/bed.wav]",
       "demo",
       "launch-demo [--preview] [--music path] [--out replay.mp4] [--v1 ... --v8]",
     ],

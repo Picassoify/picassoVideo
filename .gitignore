@@ -1,7 +1,8 @@
 .env
 .env.*
 scratch/
-tests/
+tests/*
+!tests/test_*.py
 .scratch/
 .development/
 .venv/
@@ -15,3 +16,4 @@ check/
 *.log
 .DS_Store
 Thumbs.db
+**/.picasso-video/

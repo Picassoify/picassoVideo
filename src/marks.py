@@ -9,11 +9,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
-from matchcut import validate
+from footage import video_frame
+from matchcut import read_plan, validate
 
 
-def proxy_image(path, width):
-    with Image.open(path) as original:
+def proxy_image(path, width, asset=None):
+    with (Image.fromarray(video_frame(path, asset)) if asset and "video" in asset else Image.open(path)) as original:
         image = ImageOps.exif_transpose(original).convert("RGB")
     height = max(1, round(width * image.height / image.width))
     return image.resize((width, height), Image.Resampling.LANCZOS)
@@ -26,7 +27,7 @@ def circle_box(x, y, span):
 
 def inspect_asset(key, asset, source, canvas=None, pose=None):
     width = asset.get("width") or 1000
-    image = proxy_image(source, width)
+    image = proxy_image(source, width, asset)
     warnings = []
     x, y, span = asset["mark"]
     radius = span / 2
@@ -93,7 +94,7 @@ def first_pose(plan, key):
 
 
 def render_marks(plan_path, out):
-    plan = json.loads(Path(plan_path).read_text(encoding="utf-8-sig"))
+    plan = read_plan(plan_path)
     root = Path(plan_path).parent / plan.get("root", ".")
     sources = validate(plan, root)
     canvas = plan.get("canvas")

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-fps="30" data-frames="60" data-size="1280x720">
+<head>
+  <meta charset="utf-8">
+  <title>Picasso stage proof</title>
+  <style>
+    html, body { margin: 0; width: 1280px; height: 720px; background: #f7f6f1; color: #1c1a16; font-family: Manrope, sans-serif; }
+    main { padding: 64px 72px; }
+    h1 { margin: 0 0 12px; font-size: 48px; font-weight: 500; }
+    p { margin: 0; font-size: 22px; }
+    canvas { display: block; margin-top: 36px; background: #efe6d4; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Real page, paused clock</h1>
+    <p id="beat">Open the product. Show the result.</p>
+    <canvas id="chart" width="720" height="280"></canvas>
+  </main>
+  <script>
+    const canvas = document.getElementById("chart");
+    const ctx = canvas.getContext("2d");
+    const values = [18, 27, 22, 41, 36, 54];
+    window.picassoSeek = (time) => {
+      const progress = Math.min(1, time / 1.6);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      values.forEach((value, index) => {
+        const h = value * 4 * progress;
+        ctx.fillStyle = "#1f6b3a";
+        ctx.fillRect(40 + index * 110, 250 - h, 64, h);
+      });
+      document.getElementById("beat").textContent = time < 1 ? "Open the product. Show the result." : "The chart is a function of frame time.";
+    };
+  </script>
+</body>
+</html>

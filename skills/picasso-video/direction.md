@@ -1,0 +1,1 @@
+Open [the video guide](../../../picassoTaste/skills/picasso-video/direction.md) in a sibling checkout or `.cursor/skills/picasso-video/direction.md` after `node projectPicasso setup video`. The [source on GitHub](https://github.com/Picassoify/picassoTaste/blob/main/skills/picasso-video/direction.md) lives in Taste. Run production commands from the picassoVideo repo.

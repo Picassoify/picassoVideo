@@ -1,5 +1,8 @@
 """Frame-based audio cues, optional supplied music, and the legacy archive score."""
 
+import json
+import os
+from functools import lru_cache
 import math
 import subprocess
 import wave
@@ -33,11 +36,42 @@ def tunnel(dry):
     return reflections
 
 
+@lru_cache(maxsize=4)
+def _sfx_index(catalog, modified):
+    return {row["id"]: row["path"] for row in json.loads(catalog.read_text(encoding="utf-8"))
+            if row.get("kind") == "sfx"}
+
+
+def effect_path(root, value):
+    """Resolve explicit catalog IDs, preserving existing project-relative cues."""
+    if not value.startswith("design:"):
+        return (root / value).resolve()
+    asset_id = value.removeprefix("design:")
+    default = Path(__file__).resolve().parents[2] / "picassoDesign"
+    design = Path(os.environ.get("PICASSO_DESIGN") or default).resolve()
+    catalog = design / "catalog" / "assets.json"
+    if not catalog.is_file():
+        raise ValueError("Shared effects need picassoDesign. Set PICASSO_DESIGN to its root.")
+    rel = _sfx_index(catalog, catalog.stat().st_mtime_ns).get(asset_id)
+    if rel:
+        target = (design / rel).resolve()
+        if (target.is_relative_to(design / "videoEssentials" / "videoSfx")
+                and target.suffix.lower() in {".wav", ".mp3"} and target.is_file()):
+            return target
+    raise ValueError(f"Missing Design SFX: {asset_id}. Search library --kind sfx for an effect ID.")
+
+
+def plan_click(plan, explicit=None):
+    if explicit is not None or not any(shot.get("click") for shot in plan["shots"][1:]):
+        return explicit
+    return effect_path(Path("."), "design:video-asset:videoessentials-videosfx-effects-click-mp3")
+
+
 def audio_sources(plan, root, click):
     """Validate declared cues even for previews. No implicit taps on new cuts."""
     spec = plan.get("audio", {})
-    if not isinstance(spec,dict) or set(spec)-{"music","effects","focus"}:
-        raise ValueError("audio accepts music, effects and focus")
+    if not isinstance(spec,dict) or set(spec)-{"music","effects","focus","voice"}:
+        raise ValueError("audio accepts music, voice, effects and focus")
     if plan.get("score") not in (None,"archive") or ("music" in spec and plan.get("score")):
         raise ValueError("Use one music bed: audio.music or score: archive")
     count = sum(shot["frames"] for shot in plan["shots"])
@@ -47,10 +81,10 @@ def audio_sources(plan, root, click):
         if type(n) not in (int,float) or not math.isfinite(n) or not 0<=n<=maximum:
             raise ValueError(f"{key} must be in 0..{maximum}")
 
-    def source(clip,allowed):
+    def source(clip,allowed,*,effect=False):
         if not isinstance(clip,dict) or not isinstance(clip.get("file"),str) or set(clip)-allowed:
             raise ValueError(f"Expected audio file with fields {sorted(allowed)}")
-        path = (root/clip["file"]).resolve()
+        path = effect_path(root,clip["file"]) if effect else (root/clip["file"]).resolve()
         if not path.is_file():
             raise ValueError(f"Missing audio file: {path}")
         paths.append(path)
@@ -70,8 +104,18 @@ def audio_sources(plan, root, click):
             level(music.get("loopFade",0.12),"loopFade",min(1, count/plan["fps"]/2))
     if not isinstance(spec.get("effects",[]),list) or not isinstance(spec.get("focus",[]),list):
         raise ValueError("effects and focus must be lists")
+    if not isinstance(spec.get("voice", []), list):
+        raise ValueError("voice must be a list of timed excerpts")
+    for cue in spec.get("voice", []):
+        source(cue, {"file", "frame", "frames", "start", "gain", "duckDb"})
+        at, frames = cue.get("frame"), cue.get("frames")
+        if (type(at) is not int or type(frames) is not int or at < 0 or frames < 1
+                or at + frames > count):
+            raise ValueError("Voice needs a frame and positive frames entirely inside the edit")
+        level(cue.get("start", 0), "voice start", 86400)
+        level(cue.get("duckDb", 6), "voice duckDb", 24)
     for fx in spec.get("effects",[]):
-        source(fx,{"file","gain","frame","duckDb"})
+        source(fx,{"file","gain","frame","duckDb"},effect=True)
         if type(fx.get("frame")) is not int or not 0<=fx["frame"]<count:
             raise ValueError("effect frame must be a zero-based frame inside the edit")
         level(fx.get("duckDb",0),"duckDb",24)
@@ -95,6 +139,43 @@ def decode(path, seconds, start=0):
     if not len(samples) or not np.isfinite(samples).all():
         raise ValueError(f"Empty or invalid audio: {path}")
     return samples
+
+
+def voice_samples(cue, root, fps):
+    """Trim the supplied voice by source time, preserving its first sample's placement."""
+    start = round(cue["frame"] * RATE / fps)
+    end = round((cue["frame"] + cue["frames"]) * RATE / fps)
+    count = end - start
+    src = decode(root / cue["file"], count / RATE + .05, cue.get("start", 0))
+    if len(src) < count:
+        raise ValueError(f"Voice excerpt needs {count} samples but only {len(src)} are available")
+    voice = src[:count].copy()
+    if np.max(np.abs(voice)) < 1e-5:
+        raise ValueError("Silent voice excerpt")
+    fade = min(round(.005 * RATE), count // 2)
+    edge = ramp(np.arange(fade), 0, max(1, fade - 1))[:, None]
+    voice[:fade] *= edge
+    voice[-fade:] *= edge[::-1]
+    return start, voice * cue.get("gain", 1)
+
+
+def voice_envelope(voice):
+    """10 ms RMS, short lookahead and a held, smoothed release between phrases."""
+    step = RATE // 100
+    padded = np.pad(voice, ((0, -len(voice) % step), (0, 0)))
+    rms = np.sqrt(np.mean(padded.reshape(-1, step, 2)**2, axis=(1, 2)))
+    reference = max(1e-5, np.percentile(rms, 90), rms.max() * .25)
+    activity = np.clip((rms / reference - .055) / .22, 0, 1)
+    # Keep the tail after each phrase. The lead-in is deliberately shorter.
+    # Include the complete rise and fall even for words touching a trim point.
+    before, after, radius = 15, 7, 10
+    pad = before + after + 2 * radius + 1
+    window = np.lib.stride_tricks.sliding_window_view(np.pad(activity, pad), before + after + 1)
+    held = window.max(axis=1)
+    kernel = np.hanning(2 * radius + 1)
+    smooth = np.convolve(held, kernel / kernel.sum(), mode="valid")
+    times = np.arange(len(smooth)) - pad + radius + before
+    return times * step + step//2, smooth
 
 
 def authored_mix(track, spec, root, fps):
@@ -125,12 +206,22 @@ def authored_mix(track, spec, root, fps):
             track *= ramp(times,0,music["fadeIn"])[:,None]
         if music.get("fadeOut"):
             track *= ramp(times[::-1],0,music["fadeOut"])[:,None]
-    if not spec.get("effects"):
+    if not spec.get("effects") and not spec.get("voice"):
         return
     dips = np.zeros(length,np.float32)
     effects = np.zeros_like(track)
-    for cue in spec["effects"]:
-        samples = decode(root/cue["file"],min(30,length/RATE+1))
+    for cue in spec.get("voice", []):
+        at, voice = voice_samples(cue, root, fps)
+        effects[at:at+len(voice)] += voice
+        depth = cue.get("duckDb", 6)
+        if depth and cue.get("gain", 1):
+            positions, env = voice_envelope(voice)
+            positions += at
+            a, b = max(0, positions[0]), min(length, positions[-1] + 1)
+            dip = np.interp(np.arange(a, b), positions, env) * depth
+            dips[a:b] = np.maximum(dips[a:b], dip)
+    for cue in spec.get("effects", []):
+        samples = decode(effect_path(root,cue["file"]),min(30,length/RATE+1))
         peak = np.max(np.abs(samples),axis=1)
         if not peak.max():
             raise ValueError(f"Silent effect: {cue['file']}")

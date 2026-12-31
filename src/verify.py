@@ -26,7 +26,7 @@ def probe(path):
         raise ValueError(f"missing or empty file: {path}")
     result = subprocess.run([
         "ffprobe", "-v", "error", "-of", "json", "-show_entries",
-        "stream=index,codec_type,width,height,avg_frame_rate,r_frame_rate,nb_frames,"
+        "stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,nb_frames,"
         "duration,sample_rate,start_time:stream_disposition=attached_pic:format=duration",
         str(path),
     ], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -52,10 +52,11 @@ def decode(path, video, audio, fps):
     if audio:
         cmd += ["-map", f"0:{audio['index']}", "-af",
                 "astats=measure_perchannel=none:measure_overall=Number_of_samples,"
-                "ebur128=peak=sample:framelog=verbose"]
+                "ebur128=peak=sample+true:framelog=verbose"]
     cmd += ["-fps_mode", "passthrough", "-f", "null", "-"]
     frames = samples = 0
-    peak = loudness = None
+    peak = true_peak = loudness = None
+    reading_true_peak = False
     errors = deque(maxlen=4)
     recent = deque(maxlen=4)
     with subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -75,15 +76,20 @@ def decode(path, video, audio, fps):
                 samples = int(line.split()[-1])
             elif match := re.match(r"\s*I:\s+(\S+) LUFS", line):
                 loudness = float(match[1])
-            elif match := re.match(r"\s*Peak:\s+(\S+) dBFS", line):
-                peak = float(match[1])
+            elif line.strip() in ("Sample peak:", "True peak:"):
+                reading_true_peak = line.strip() == "True peak:"
+            elif match := re.match(r"\s*Peak:\s+(\S+) dB(?:FS|TP)", line):
+                if reading_true_peak:
+                    true_peak = float(match[1])
+                else:
+                    peak = float(match[1])
     if proc.returncode or errors:
         raise ValueError("ffmpeg decode failed: " + " ".join(errors or recent))
     if not frames:
         raise ValueError("no video frames decoded")
-    if audio and (not samples or peak is None or loudness is None):
+    if audio and (not samples or peak is None or true_peak is None or loudness is None):
         raise ValueError("no decoded audio samples or missing FFmpeg audio measurements")
-    return frames, last - first, samples, peak, loudness
+    return frames, last - first, samples, peak, true_peak, loudness
 
 
 def verify(path, *, fps=None, size=None, frames=None, require_audio=False):
@@ -103,7 +109,7 @@ def verify(path, *, fps=None, size=None, frames=None, require_audio=False):
     if fps is not None and not math.isclose(actual_fps, float(fps), abs_tol=0.001):
         raise ValueError(f"expected {fps} fps, got {actual_fps:g} fps")
 
-    count, video_s, samples, peak, loudness = decode(path, video, audio, actual_fps)
+    count, video_s, samples, peak, true_peak, loudness = decode(path, video, audio, actual_fps)
     if video_s <= 0:
         raise ValueError("invalid decoded video duration")
     if frames is not None and count != frames:
@@ -127,8 +133,10 @@ def verify(path, *, fps=None, size=None, frames=None, require_audio=False):
                              f"(limit {tolerance:.4f}s)")
         if peak >= 0:
             warnings.append(f"Possible audio clipping: sample peak {peak:.1f} dBFS")
+        elif true_peak >= 0:
+            warnings.append(f"Possible intersample clipping: true peak {true_peak:.1f} dBTP")
         if peak == -math.inf:
-            peak = loudness = None  # Digital silence, not a JSON infinity.
+            peak = true_peak = loudness = None  # Digital silence, not a JSON infinity.
         elif loudness is not None and loudness < -24:
             warnings.append(f"Quiet mix: {loudness:.1f} LUFS; phone playback will bury this bed")
     for stream, seconds, label in ((video, video_s, "video"), (audio, audio_s, "audio"),
@@ -140,7 +148,7 @@ def verify(path, *, fps=None, size=None, frames=None, require_audio=False):
             "video_duration_s": round(video_s, 6), "has_audio": bool(audio),
             "audio_duration_s": round(audio_s, 6) if audio else None,
             "drift_s": round(drift, 6) if audio else None, "peak_dbfs": peak,
-            "loudness_lufs": loudness, "warnings": warnings}
+            "true_peak_dbtp": true_peak, "loudness_lufs": loudness, "warnings": warnings}
 
 
 def main():

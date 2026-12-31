@@ -1,0 +1,97 @@
+{
+  "format": "documentary",
+  "request": "Show why the last ferry matters to night staff in six seconds.",
+  "audience": "Commuters who leave before dusk",
+  "destination": "Vertical phone preview at 30 fps with captions",
+  "change": "The pitch of the motor becomes a deadline for the cleaner",
+  "payoff": "Her glove catches the rail just as the ramp lifts",
+  "sound": "Let the diesel idle precede our first view of the boat. Leave the latch exposed.",
+  "references": [
+    {
+      "source": "Invented exercise, rehearsal of a ferry crossing",
+      "observation": "The glove and the reflective tape both catch the same work light.",
+      "use": "Follow the bright diagonal into the rail.",
+      "reject": "The skyline hides the walk to the ramp."
+    }
+  ],
+  "selects": [
+    {
+      "id": "stop",
+      "source": "Rehearsal A 00:02",
+      "moment": "Cleaner folds her apron and looks offscreen right.",
+      "choice": "use",
+      "rights": "review",
+      "reason": "The head turn prompts a reverse angle."
+    },
+    {
+      "id": "gate",
+      "source": "Rehearsal B 00:11",
+      "moment": "Deckhand reaches down to the latch.",
+      "choice": "use",
+      "rights": "review",
+      "reason": "Makes the time limit visible."
+    },
+    {
+      "id": "catch",
+      "source": "Rehearsal C 00:24",
+      "moment": "Glove closes around the rail.",
+      "choice": "use",
+      "rights": "review",
+      "reason": "Answers whether she made it."
+    },
+    {
+      "id": "view",
+      "source": "Rehearsal D 00:01",
+      "moment": "Lights ripple on water.",
+      "choice": "reject",
+      "rights": "unknown",
+      "reason": "Interrupts the reach before we see contact."
+    }
+  ],
+  "beats": [
+    {
+      "at": 0,
+      "out": 60,
+      "takes": [
+        "stop"
+      ],
+      "picture": "Hold a waist-up two-thirds profile until her eyes leave the apron.",
+      "change": "Someone offscreen has her attention",
+      "sound": "Motor starts underneath the folded cloth.",
+      "motif": "glove",
+      "id": "last crossing",
+      "setup": true
+    },
+    {
+      "at": 60,
+      "out": 110,
+      "takes": [
+        "gate"
+      ],
+      "because": "Her look asks what she heard.",
+      "picture": "Cut along her gaze to a tight insert of the latch rotating.",
+      "change": "The pitch of the motor becomes a deadline for the cleaner",
+      "sound": "Keep the diesel under the hinge.",
+      "turn": true
+    },
+    {
+      "at": 110,
+      "out": 180,
+      "takes": [
+        "catch"
+      ],
+      "because": "The gate is rising. We need to see if she reaches it.",
+      "picture": "Track right with her hand and settle as the fingers grip.",
+      "change": "She catches the last boat",
+      "motif": "glove",
+      "variation": "The hand that folded the apron now grips the rail.",
+      "hero": true,
+      "accent": 129,
+      "hold": 42,
+      "sound": "Let the latch click after the fingers close. Hold room tone.",
+      "answers": "last crossing"
+    }
+  ],
+  "fps": 30,
+  "frames": 180
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-fps="30" data-frames="45" data-size="1280x720">
+<head>
+  <meta charset="utf-8">
+  <title>Data and 3D stage proof</title>
+  <style>
+    html, body { margin: 0; width: 1280px; height: 720px; background: #f7f6f1; color: #1c1a16; font-family: Manrope, sans-serif; }
+    main { display: grid; grid-template-columns: 1fr 420px; gap: 36px; padding: 56px 64px; }
+    h1 { margin: 0 0 10px; font-size: 42px; font-weight: 500; }
+    p { margin: 0 0 24px; font-size: 20px; }
+    svg { display: block; background: #efe6d4; }
+    .space { perspective: 900px; height: 360px; display: grid; place-items: center; }
+    .card {
+      width: 240px; height: 300px; background: #1f6b3a; color: #f7f6f1;
+      display: grid; place-items: center; font-size: 28px; transform-style: preserve-3d;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <h1>Chart from frame time</h1>
+      <p id="beat">The bars grow with the paused clock.</p>
+      <svg id="chart" width="640" height="320" viewBox="0 0 640 320"></svg>
+    </section>
+    <section class="space">
+      <div class="card" id="card">3D card</div>
+    </section>
+  </main>
+  <script src="vendor/d3.min.js"></script>
+  <script>
+    const values = [18, 27, 22, 41, 36, 54];
+    const svg = d3.select("#chart");
+    window.picassoSeek = (time) => {
+      const progress = Math.min(1, time / 1.2);
+      svg.selectAll("rect").remove();
+      svg.selectAll("rect")
+        .data(values)
+        .join("rect")
+        .attr("x", (_, index) => 36 + index * 100)
+        .attr("y", (value) => 280 - value * 4.2 * progress)
+        .attr("width", 64)
+        .attr("height", (value) => value * 4.2 * progress)
+        .attr("fill", "#1f6b3a");
+      document.getElementById("card").style.transform = `rotateY(${time * 55}deg) rotateX(14deg)`;
+      document.getElementById("beat").textContent = time < 0.8 ? "The bars grow with the paused clock." : "The card turns in the same clock.";
+    };
+  </script>
+</body>
+</html>

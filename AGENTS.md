@@ -1,9 +1,9 @@
 # Agents working in picassoVideo
 
-First install is [projectPicasso](https://github.com/Picassoify/projectPicasso): `npx picassoify setup`.
+From the workspace, clone [projectPicasso](https://github.com/Picassoify/projectPicasso) once with `git clone https://github.com/Picassoify/projectPicasso.git`, then run `node projectPicasso setup`.
 
-1. Read `skills/picasso-video/SKILL.md`. The active model directs the edit; tools execute and check it. No subject detectors or nested model service.
-2. Run `node src/cli.mjs doctor` on a fresh setup. `node src/cli.mjs root` resolves Design. Treat shared libraries as read-only during generation. Use local assets alone for a full-bleed authored plan if Design is unavailable.
+1. Read the installed picasso-video skill or `../picassoTaste/skills/picasso-video/SKILL.md`. The active model directs the edit; tools execute and check it. No subject detectors or nested model service.
+2. Run `node src/cli.mjs doctor` on a fresh setup. For timing review only, use `doctor --job proxy` and `proxy --film scratch/job/master.mp4`. `node src/cli.mjs root` resolves Design. Treat shared libraries as read-only during generation. Use local assets alone for a full-bleed authored plan if Design is unavailable.
 3. **V8 is the approved execution standard.** Inspect `../picassoDesign/videoDemo/renders/picasso-launch-v8-preview.jpg` and the relevant frames of `picasso-launch-v8.mp4` when available. Do not overwrite either. Use the [production guide](skills/picasso-video/production.md) even without local media. Match the quality of the execution, not this ad's subject, palette, pacing or camera moves.
 4. Read the user's reference first. Search `library` for relevant UI, SVG, audio, type or footage. Inspect the actual mechanism, not just a thumbnail. Never treat `videoInspiration/discouragement` as inspiration. Its README is indexed by failure so only the relevant example has to be opened.
 5. For a match cut, inspect source boards, author a plan, then run `marks`, `stills` and `check` before `matchcut --plan scratch/edit.json --preview`. Gate on `check` JSON `ok`. For motion read `skills/picasso-video/frames.md`. Inspect light and dark proofs, contacts, trajectory and the loop seam. Do not spend the session writing one-off measurement scripts when those commands already draw the authored marks.

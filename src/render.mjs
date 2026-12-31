@@ -58,9 +58,6 @@ export function renderMatchcut({ plan, out, preview = false, work }) {
     const grotesk = path.join(resolveDesign(),"fonts","spacegrotesk","SpaceGrotesk[wght].ttf");
     options.push("--font",fs.existsSync(grotesk) ? grotesk : fontFile());
   }
-  if (Array.isArray(edit.shots) && edit.shots.slice(1).some(s => s?.click)) {
-    options.push("--click",path.join(resolveDesign(),"videoEssentials","videoSfx","effects","click.mp3"));
-  }
   return JSON.parse(python("matchcut.py", [
     "--plan", plan, "--work", work, "--out", out,
     ...options,

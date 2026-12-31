@@ -1,0 +1,9 @@
+{
+  "html": "page.html",
+  "size": "640x360",
+  "fps": 12,
+  "frames": 24,
+  "steps": [
+    {"frame": 8, "click": "#go"}
+  ]
+}

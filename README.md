@@ -6,11 +6,11 @@
   <img src="https://github.com/Picassoify/.github/blob/main/picasso.gif?raw=true" alt="Picassoify" />
 </p>
 
-Local, model-directed video tools.
+Open-source, model-directed video tools. Design search can use the public CDN. Match cuts, capture, site use, footage fit, and HTML staging run on this machine.
 
 ```bash
 git clone https://github.com/Picassoify/projectPicasso.git
-node projectPicasso/bin/picasso.mjs setup
+node projectPicasso setup
 git clone https://github.com/Picassoify/picassoVideo.git
 ```
 
@@ -22,15 +22,49 @@ The model inspects the inputs and directs the edit. picassoVideo runs the plan, 
 
 ## Setup
 
-Use Node 18+, Python 3.10+ and a modern FFmpeg/ffprobe build with libx264, AAC, drawtext and the audio meters. Run `py -3 -m pip install -r requirements.txt` on Windows or `python3 -m pip install -r requirements.txt` elsewhere. No npm packages required. Run `node src/cli.mjs doctor` for dependency checks and `node src/cli.mjs help` for the command list.
+Use Node 18+, Python 3.10+ and a modern FFmpeg/ffprobe build with libx264, AAC, drawtext and the audio meters. Run `py -3 -m pip install -r requirements.txt` on Windows or `python3 -m pip install -r requirements.txt` elsewhere. Capture, use, and stage also need Playwright and Chromium: `py -3 -m pip install playwright` then `py -3 -m playwright install chromium`. Run `node src/cli.mjs doctor` for dependency checks and `node src/cli.mjs help` for the command list.
 
 Keep `picassoDesign` beside this directory or point `PICASSO_DESIGN` at it. Full-bleed plans with local assets, boards, cutouts and verification do not need Design. A missing library appears in `doctor` because the complete toolkit needs it. Demo stills, plates, poses and approved films live in `picassoDesign/videoDemo`. `scratch/` is output only.
+
+## Direct a new film
+
+Run `node src/cli.mjs direct --format narrative` for a question, the take to look for and a viewer test. Choose a route from the [field guide](skills/picasso-video/field-guide.md). The [editor's guide](skills/picasso-video/direction.md) includes the paper edit, casting and source decisions, review passes and verification limits.
+
+```sh
+node src/cli.mjs direct --brief skills/picasso-video/ferry.direction.json --plan skills/picasso-video/ferry.json
+```
+
+The example is an invented paper edit. Three rights notes are expected. Use --strict to reject advisory notes in a release check. A sibling file named edit.direction.json binds to edit.json. A malformed binding stops check, warm and matchcut. Existing plans with no sibling retain the old render path. Read the [research and validation notes](skills/picasso-video/evidence.md) for the limits of each check.
+
+## Fast playback and shared effects
+
+Run `node src/cli.mjs doctor --job proxy` then `node src/cli.mjs proxy --film scratch/job/master.mp4`. The receipt prices a single decoded frame. Review receipts price the first contact sheet and include asset IDs. Only the host can report actual usage, so `tokensSpent` stays null. The verified timing copy keeps frame cadence and copies AAC audio. It caps the long edge at 768 pixels by default. Change `--edge` for other review sizes. Identical content and settings reuse the checked file under `scratch/proxies`. Keep the original for release checks.
+
+Search `node src/cli.mjs library click --kind sfx --limit 2`. Audition the result and put `design:` followed by the full ID in an `audio.effects` file field. Existing project-relative paths still work. The library stays in Design. The [Video skill](https://github.com/Picassoify/picassoTaste/tree/main/skills/picasso-video) lives in Taste.
+
+## Revisions and project history
+
+```sh
+node src/cli.mjs start --plan scratch/job/edit.json
+node src/cli.mjs revision --before scratch/job/first.mp4 --after scratch/job/second.mp4 --hold 120:180 --same-audio
+node src/cli.mjs survey --root scratch
+```
+
+Use `start --plan` for the active project’s notes and motion checks. Ordinary commands no longer refresh unrelated jobs. Bare `start` explicitly refreshes all registered projects. Survey reads plan structure and local filenames without running scripts or opening private briefs. Its feature counts include revisions and are useful for finding repeated work.
+
+Revision checks compare the same frame range in two constant-rate exports. The second frame number is exclusive. Repeat `--hold` for other locked sections. The tool reports changes on a small proxy, the worst frame and a possible timing shift within two frames. A null offset means the motion was inconclusive. Inspect fine text and masks in the full-size delivery. Add `--same-audio` only for an unchanged encoded audio track.
 
 ## New projects
 
 Start with the [portable example](skills/picasso-video/plans.md). Choose top-level `canvas` for landscape, vertical, square or custom full-bleed frames. Leave it out only for the square archive card. Use `audio.music`, `audio.effects` and optional `audio.focus` for a supplied score, timed accents and perspective changes. Every full `matchcut` export is staged and decoded before the movie is replaced. Use distinct output names and a project-specific `--work` directory for proofs.
 
 `library` searches the Design catalog by mechanism. UI and SVG are separate filters. Read the actual local files listed in `sources`. `ingest` reads top-level MP4s only and writes derived material to `scratch/videoInspiration/index.json` and `scratch/videoInspiration/refs/<id>/`. It leaves Design untouched and excludes `videoInspiration/discouragement`. That folder is for diagnosis only.
+
+### Edit footage with voice and music
+
+The [video and dialogue example](skills/picasso-video/plans.md#video-and-dialogue) uses a moving source, an excerpt from a recording and music. Add `"video":{"start":12.5}` to a measured asset to take picture from that source time. Set the film placement of each speech excerpt with `audio.voice`. The music dips under speech and recovers during longer pauses. No extra packages or online services are needed.
+
+For a speaker on camera, set `"syncVoice":true` inside the asset's `video` object. Run `check` to compare the original camera sound with the voice cues throughout that shot. This can catch a different take or a pause cut from only one track. The option is off by default and uses the existing local audio tools.
 
 ## Commands
 
@@ -40,6 +74,12 @@ node src/cli.mjs library "elastic carousel" --kind ui --limit 3
 node src/cli.mjs library "walk cycle" --kind svg --limit 3
 node src/cli.mjs library "click" --kind sfx --limit 3
 node src/cli.mjs sheet ../picassoDesign/videoInspiration/benkaluza-matchcut.mp4 --out scratch/reference.jpg
+node src/cli.mjs capture --url http://localhost:5173 --out scratch/capture --mobile
+node src/cli.mjs use --session examples/use/session.json --out scratch/renders/use.mp4
+node src/cli.mjs cut --film scratch/source.mp4 --start 1.2 --end 4.0 --out scratch/cut.mp4
+node src/cli.mjs fit --film scratch/cut.mp4 --size 1280x720 --out scratch/fit.mp4
+node src/cli.mjs stage --html examples/stage/film.html --out scratch/renders/stage.mp4 --captions examples/stage/captions.json
+node src/cli.mjs stage --html examples/stage/data.html --out scratch/renders/data.mp4
 node src/cli.mjs archive search "rose window cathedral"
 node src/cli.mjs archive fetch "full moon"
 node src/cli.mjs board --images scratch/archive --out scratch/board
@@ -48,6 +88,7 @@ node src/cli.mjs stills --plan scratch/edit.json --out scratch/stills
 node src/cli.mjs check --plan scratch/edit.json --out scratch/check
 node src/cli.mjs matchcut --plan scratch/edit.json --preview --out scratch/renders/matchcut.mp4
 node src/cli.mjs matchcut --plan scratch/edit.json --out scratch/renders/matchcut.mp4
+node src/cli.mjs check --plan scratch/edit.json --film scratch/renders/matchcut.mp4 --out scratch/delivery --strict
 node src/cli.mjs verify scratch/renders/matchcut.mp4
 node src/cli.mjs cutout --plan scratch/edit.json --asset pose1 --out scratch/cutouts/pose1.png
 node src/cli.mjs frames --plan scratch/edit.json --sequence stride --out scratch/frames/stride
@@ -56,6 +97,12 @@ node src/cli.mjs frames --plan scratch/edit.json --sequence stride --out scratch
 `board --images` replaces the old automatic image-list workflow. Open the numbered boards and grids, then write `scratch/edit.json` using the [plan example](skills/picasso-video/SKILL.md). Run `marks` and open every authored circle before preview. Name the same `lock` on both sides of a fixed handoff to reject accidental changes of center or span. Set `"loop": true` when the film must return to its first frame. Inspect delivery-size `stills`, then `cuts-*.jpg` and `motion-*.jpg` in the `--work` folder. Each cut row shows the last outgoing frame, an overlay for checking registration, and the first incoming frame. Correct the plan and repeat.
 
 `node src/cli.mjs demo` rebuilds the 28-second archive edit from `picassoDesign/videoDemo/curated-archive`. It writes an editable `scratch/renders/demo-plan.json`, movie, credits, sheet and, when the reference is present, a synchronized comparison. Edit a copy of the plan and run `matchcut --plan` to keep changes. `demo` regenerates its own plan.
+
+### Keep a move going across cuts
+
+Give consecutive layers the same `"move":"push"` and define its first and last targets once in [`moves`](skills/picasso-video/plans.md#continuous-motion). The camera advances one frame through each cut. Use `clock:"timeline"` on a sequence to keep the drawing cycle going too. Stills, individual frame requests and the encoder share that clock.
+
+Open `encoded-cuts-*.jpg` in the delivery folder to inspect both sides of each cut and the return to the opening. `check --film` compares each shot's first, middle and last frames with the plan. The report includes frame numbers and local differences. `--strict` fails on warnings as well as errors.
 
 ## Cutouts and animation
 
@@ -106,11 +153,14 @@ V2 only: the reaction videos `question-mark-what.mp4` and `cat-meme.mp4` are fro
 
 ## Release checks
 
+The regression tests use generated plates and run without Design or network access.
+
 ```bash
+py -3 -m unittest discover -s tests -v
 node src/cli.mjs verify ../picassoDesign/videoDemo/renders/picasso-launch-v8.mp4 --size 1920x1080 --fps 60 --frames 1440 --require-audio
 ```
 
-Use `python3` instead of `py -3` on macOS/Linux. Local reference comparisons skip when their assets are missing. `verify` decodes the file, checks frame count and timing, and reports peak and integrated loudness. It supports one video and up to one audio stream. Inspect the actual transitions, spelling and rights separately. External archive availability and media licenses are not guaranteed.
+Use `python3` instead of `py -3` on macOS/Linux. The reference comparison requires the local film. `verify` decodes the file, checks frame count and timing, and reports sample peak in dBFS, true peak in dBTP and integrated loudness in LUFS. It supports one video and up to one audio stream. Inspect the actual transitions, spelling and rights separately. External archive availability and media licenses are not guaranteed.
 
 ## Layout
 

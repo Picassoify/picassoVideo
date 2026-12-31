@@ -51,7 +51,9 @@ export function library(query, kind, limit = 6, root = resolveDesign()) {
   return { query, matches: results.length, results: results.slice(0,limit) };
 }
 
-export function doctor() {
+export function doctor(job = null) {
+  if (job && !["proxy","verify","revision","render"].includes(job)) throw new Error("doctor --job proxy|verify|revision|render");
+  const review = ["proxy","verify","revision"].includes(job);
   const checks = {};
   function check(name, fn) {
     try {
@@ -72,6 +74,7 @@ export function doctor() {
   check("python", () => {
     const win = process.platform === "win32";
     return run(win ? "py" : "python3", [...(win ? ["-3"] : []), "-c",
+      review ? (job==="revision" ? "import cv2, numpy; " : "") + "import sys; assert sys.version_info >= (3,10); print(sys.version.split()[0])" :
       `import sys, cv2, numpy, PIL
 from PIL import features
 if sys.version_info < (3,10): raise RuntimeError("Python 3.10+ required")
@@ -80,12 +83,25 @@ print(sys.version.split()[0], "OpenCV", cv2.__version__, "NumPy", numpy.__versio
   });
   check("ffprobe", () => run("ffprobe", ["-version"]).split(/\r?\n/)[0]);
   check("ffmpeg", () => {
-    const encoders = run("ffmpeg", ["-hide_banner", "-encoders"]);
-    const filters = run("ffmpeg", ["-hide_banner", "-filters"]);
-    for (const [text, names] of [[encoders, ["libx264", "aac"]], [filters, ["drawtext", "showinfo", "astats", "ebur128"]]]) {
+    const needed=[];
+    if (!review || job==="proxy") needed.push([run("ffmpeg", ["-hide_banner","-encoders"]), ["libx264","aac"]]);
+    const filters=job==="revision" ? ["scale"] : ["showinfo","astats","ebur128"];
+    if (job==="proxy") filters.push("scale");
+    if (!review) filters.push("drawtext");
+    needed.push([run("ffmpeg", ["-hide_banner","-filters"]), filters]);
+    for (const [text, names] of needed) {
       for (const name of names) if (!new RegExp(`\\b${name}\\b`).test(text)) throw new Error(`Missing FFmpeg ${name}`);
     }
     return run("ffmpeg", ["-version"]).split(/\r?\n/)[0];
+  });
+  if (review) return {ok:Object.values(checks).every(c=>c.ok),job,checks};
+  check("playwright", () => {
+    const win = process.platform === "win32";
+    try {
+      return run(win ? "py" : "python3", [...(win ? ["-3"] : []), "-c", "import playwright; print('playwright ready for capture, use, and stage')"]).trim();
+    } catch {
+      return "optional: install Playwright and Chromium for capture, use, and stage";
+    }
   });
   check("design", () => {
     const root = resolveDesign();

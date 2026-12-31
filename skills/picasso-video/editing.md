@@ -1,0 +1,1 @@
+Open [the editing guide](../../../picassoTaste/skills/picasso-video/editing.md) in a sibling checkout or `.cursor/skills/picasso-video/editing.md` after `node projectPicasso setup video`. The [source on GitHub](https://github.com/Picassoify/picassoTaste/blob/main/skills/picasso-video/editing.md) lives in Taste. Run production commands from the picassoVideo repo.

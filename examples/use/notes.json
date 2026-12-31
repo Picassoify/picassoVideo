@@ -1,0 +1,10 @@
+{
+  "url": "http://localhost:5173/",
+  "size": "1280x720",
+  "fps": 12,
+  "frames": 36,
+  "steps": [
+    {"frame": 8, "clickText": "Harness library"},
+    {"frame": 20, "fill": {"selector": "input[type=search]", "text": "sheet"}}
+  ]
+}

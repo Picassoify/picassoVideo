@@ -16,6 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+from footage import Clip, video_frame
 
 
 def vector(value, lengths, label):
@@ -117,7 +118,7 @@ def validate(plan, root):
         raise ValueError("An edit needs shots")
     if not isinstance(plan.get("sequences", {}), dict):
         raise ValueError("sequences must map names to sequences")
-    used = {}
+    used, video_ends = {}, {}
     for index, shot in enumerate(plan["shots"], 1):
         if (not isinstance(shot, dict) or type(shot.get("frames")) is not int or shot["frames"] < 1
                 or not isinstance(shot.get("layers"), list) or not shot["layers"]):
@@ -148,6 +149,11 @@ def validate(plan, root):
                 keys = [name]
             for key in keys:
                 used.setdefault(key, index)
+                asset = (plan.get("assets") or {}).get(key)
+                if isinstance(asset, dict) and "video" in asset:
+                    if "sequence" in layer:
+                        raise ValueError(f"Shot {index}: use {key} as a video layer, not a sequence pose")
+                    video_ends[key] = max(video_ends.get(key, 0), (shot["frames"]-1) / plan["fps"])
     aspect = width/height if "canvas" in plan else 16/9
     if plan.get("loop") not in (None, False, True):
         raise ValueError("loop must be true or false")
@@ -158,7 +164,7 @@ def validate(plan, root):
         sequence = [*plan["shots"], plan["shots"][0]]
     check_locks(sequence, aspect)
     check_locked_rims(plan, width, height)
-    return validate_assets(plan.get("assets"), root, used)
+    return validate_assets(plan.get("assets"), root, used, video_ends)
 
 
 def layer_has_circle_mask(plan, layer):
@@ -189,7 +195,7 @@ def check_locked_rims(plan, width, height):
                     )
 
 
-def validate_assets(assets, root, used):
+def validate_assets(assets, root, used, video_ends=None):
     if not isinstance(assets, dict):
         raise ValueError("assets must map names to sources")
     sources = {}
@@ -202,10 +208,16 @@ def validate_assets(assets, root, used):
             path = (root / asset["file"]).resolve()
             if not path.is_file():
                 raise FileNotFoundError(f"{key}: missing source {path}")
-            with Image.open(path) as original:
-                w, h = original.size
-                if original.getexif().get(274, 1) in (5, 6, 7, 8):
-                    w, h = h, w
+            if "video" in asset:
+                if video_ends is None:
+                    raise ValueError(f"{key}: use still assets for cutouts and pose exports")
+                # Decode the last requested sample, including fractional in-points.
+                h, w = video_frame(path, asset, video_ends[key]).shape[:2]
+            else:
+                with Image.open(path) as original:
+                    w, h = original.size
+                    if original.getexif().get(274, 1) in (5, 6, 7, 8):
+                        w, h = h, w
             width = asset.get("width", w)
             if type(width) not in (int, float) or not math.isfinite(width) or width <= 0:
                 raise ValueError(f"{key}: width must be a positive finite number")
@@ -286,6 +298,57 @@ def interpolate(layer, t):
     return result
 
 
+def timed_shots(plan):
+    """One film clock for the encoder, contact sheets and random seeks."""
+    start = 0
+    for shot in plan["shots"]:
+        yield {**shot, "startFrame": start, "start": start / plan["fps"]}
+        start += shot["frames"]
+
+
+def read_plan(path):
+    """Resolve named constant-speed moves to ordinary layer targets before validation."""
+    plan = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    moves = plan.get("moves", {})
+    if not isinstance(moves, dict):
+        raise ValueError("moves must map names to start and end targets")
+    runs = {}
+    for i, shot in enumerate(plan.get("shots") or []):
+        if not isinstance(shot, dict):
+            continue  # validate() reports malformed shots.
+        for layer in shot.get("layers") or []:
+            if not isinstance(layer, dict) or "move" not in layer:
+                continue
+            name = layer.pop("move")
+            if not isinstance(name, str) or not name.strip() or name not in moves:
+                raise ValueError(f"Shot {i+1}: unknown move {name!r}")
+            if any(k in layer for k in ("to", "end", "ease")):
+                raise ValueError(f"Shot {i+1}: move {name!r} supplies to, end and ease")
+            run = runs.setdefault(name, [])
+            if run and run[-1][0] != i - 1:
+                raise ValueError(f"Move {name!r} needs one layer per consecutive shot")
+            if type(shot.get("frames")) is not int or shot["frames"] < 1:
+                raise ValueError(f"Shot {i+1}: supply positive integer frames")
+            run.append((i, shot["frames"], layer))
+    for name, run in runs.items():
+        move = moves[name]
+        if not isinstance(move, dict) or set(move) != {"to", "end"}:
+            raise ValueError(f"Move {name!r} needs exactly to and end")
+        path_layer = {**move, "ease": False}
+        intervals = sum(n for _, n, _ in run) - 1
+        if intervals < 1:
+            raise ValueError(f"Move {name!r} needs at least two displayed frames")
+        cursor = 0
+        for _, n, layer in run:
+            # Sample the two *visible* endpoints. The next entry advances one
+            # frame, including across a single-frame insert or an uneven cut.
+            layer["to"] = interpolate(path_layer, cursor / intervals)
+            layer["end"] = interpolate(path_layer, (cursor + n - 1) / intervals)
+            layer["ease"] = False
+            cursor += n
+    return plan
+
+
 @lru_cache(maxsize=4)
 def read_image(path):
     with Image.open(path) as image:
@@ -293,13 +356,20 @@ def read_image(path):
 
 
 class Compositor:
-    def __init__(self, assets, sources, width, height, sequences=None, root=Path(".")):
+    def __init__(self, assets, sources, width, height, sequences=None, root=Path("."), fps=60):
         self.assets, self.sources = assets, sources
         self.root = root
         self.sequences = sequences or {}
         self.times = {name: exposure_times(seq) for name, seq in self.sequences.items()}
         self.w, self.h = width, height
+        self.fps = fps
+        self.clips = {}
         self.prepare = lru_cache(maxsize=14)(self.prepare)
+
+    def close_clips(self):
+        for clip in self.clips.values():
+            clip.close()
+        self.clips.clear()
 
     def exposure(self, layer, frame, start_frame=0):
         if "sequence" not in layer:
@@ -311,10 +381,11 @@ class Compositor:
         phase = (frame + layer.get("offset", 0)) % times[-1]
         return self.sequences[name]["poses"][bisect_right(times, phase)]
 
-    def isolate(self, name):
+    def isolate(self, name, rgba=None):
         """Straight alpha for source PNGs, before any animation transforms."""
         asset = self.assets[name]
-        rgba = read_image(self.sources[name])
+        if rgba is None:
+            rgba = read_image(self.sources[name])
         h, w = rgba.shape[:2]
         ratio = w / asset.get("width", w)
         x, y, span = (n * ratio for n in asset["mark"])
@@ -367,15 +438,26 @@ class Compositor:
         return rgba, (x, y, span)
 
     def prepare(self, name):
-        rgba, mark = self.isolate(name)
+        return self.premultiply(*self.isolate(name))
+
+    @staticmethod
+    def premultiply(rgba, mark):
         # Premultiply before resampling. A transparent edge must never bring
         # the white paper around a cutout back into the picture.
         rgb = rgba[:, :, :3]
         rgb[:] = cv2.multiply(rgb, cv2.cvtColor(rgba[:, :, 3], cv2.COLOR_GRAY2RGB), scale=1/255)
         return [rgba], mark
 
-    def warp(self, name, target):
-        levels, mark = self.prepare(name)
+    def warp(self, name, target, frame=0):
+        if "video" in self.assets[name]:
+            if name not in self.clips:
+                self.clips[name] = Clip(self.sources[name], self.assets[name])
+            image = self.clips[name].read(frame / self.fps)
+            # The still-image cache is keyed only by asset name. A live frame
+            # gets its own pyramid so a previous exposure cannot leak through.
+            levels, mark = self.premultiply(*self.isolate(name, image))
+        else:
+            levels, mark = self.prepare(name)
         # Prefilter reductions, but always push in from the source scan.
         level = max(0, int(math.log2(mark[2] / (self.h * target[2]))))
         level = min(level, int(math.log2(min(levels[0].shape[:2]))))
@@ -396,9 +478,11 @@ class Compositor:
             result[:] = shot["background"]
         for layer in shot["layers"]:
             name = self.exposure(layer, frame, shot.get("startFrame", 0))
-            warped = self.warp(name, interpolate(layer, t))
+            warped = self.warp(name, interpolate(layer, t), frame)
             inv = cv2.cvtColor(255 - warped[:, :, 3], cv2.COLOR_GRAY2RGB)
             result = cv2.add(warped[:, :, :3], cv2.multiply(result, inv, scale=1/255))
+        if self.clips and frame == shot["frames"] - 1:
+            self.close_clips()
         return result
 
 
@@ -473,7 +557,7 @@ def plan_warnings(plan, sources, credits, width, height):
         pose = first_pose(plan, key)
         if not pose:
             continue
-        with Image.open(source) as original:
+        with (Image.fromarray(video_frame(source, asset)) if "video" in asset else Image.open(source)) as original:
             image = ImageOps.exif_transpose(original)
             proxy_w = asset.get("width") or image.width
             proxy_h = max(1, round(proxy_w * image.height / image.width))
@@ -496,34 +580,52 @@ def blend_frames(a, b):
     return ((a.astype(np.uint16) + b.astype(np.uint16)) // 2).astype(np.uint8)
 
 
+def write_seam(out, index, outgoing, incoming):
+    """Build one full-resolution overlay while both sides of a cut are in memory."""
+    height, width = outgoing.shape[:2]
+    tile = (270, 480) if height > width else (360, 202)
+    overlay = blend_frames(outgoing, incoming)
+    overlay_path = out / f"overlay-{index:02d}.jpg"
+    seam_path = out / f"seam-{index:02d}.jpg"
+    Image.fromarray(overlay).save(overlay_path, quality=92)
+    row = np.hstack([proof_tile(frame, *tile) for frame in (outgoing, overlay, incoming)])
+    Image.fromarray(row).save(seam_path, quality=94)
+    return overlay_path.name, seam_path.name
+
+
 def write_stills(plan_path, out, preview=False, at=None):
     """Delivery-size beat frames, true cut seams, loop and phone sheets."""
     plan_path = Path(plan_path)
-    plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+    plan = read_plan(plan_path)
     root = plan_path.parent / plan.get("root", ".")
     sources = validate(plan, root)
     width, total_height, header, height = output_geometry(plan, preview)
-    compositor = Compositor(plan["assets"], sources, width, height, plan.get("sequences"), root)
+    compositor = Compositor(plan["assets"], sources, width, height, plan.get("sequences"), root, plan["fps"])
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    starts, lasts, mids = [], [], []
-    start = 0
+    cuts, mids = [], []
+    phone_w = 360
+    phone_h = max(1, round(phone_w * height / width))
+    shots = list(timed_shots(plan))
     report = []
-    for index, shot in enumerate(plan["shots"]):
+    for index, shot in enumerate(shots):
+        start = shot["startFrame"]
         last = shot["frames"] - 1
         mid = last // 2
         opened = compositor.picture(shot, 0)
-        middle = compositor.picture(shot, mid)
-        closed = compositor.picture(shot, last)
+        if index == 0:
+            first = opened
+        else:
+            cuts.append(write_seam(out, index-1, closed, opened))
+        middle = compositor.picture(shot, mid) if mid else opened
+        closed = compositor.picture(shot, last) if last else opened
         open_path = out / f"shot-{index:02d}-f{start:03d}.jpg"
         mid_path = out / f"shot-{index:02d}-mid-f{start + mid:03d}.jpg"
         last_path = out / f"shot-{index:02d}-last-f{start + last:03d}.jpg"
         Image.fromarray(opened).save(open_path, quality=92)
         Image.fromarray(middle).save(mid_path, quality=92)
         Image.fromarray(closed).save(last_path, quality=92)
-        starts.append(opened)
-        mids.append(middle)
-        lasts.append(closed)
+        mids.append(proof_tile(middle, phone_w, phone_h))
         report.append({
             "shot": index,
             "frame": start,
@@ -533,46 +635,24 @@ def write_stills(plan_path, out, preview=False, at=None):
             "midFile": mid_path.name,
             "lastFile": last_path.name,
         })
-        start += shot["frames"]
-    overlays, seams = [], []
-    tile_w, tile_h = (270, 480) if height > width else (360, 202)
-    count = len(plan["shots"])
-    for index in range(count):
-        outgoing = lasts[index]
-        incoming = starts[(index + 1) % count]
-        blend = blend_frames(outgoing, incoming)
-        overlay_path = out / f"overlay-{index:02d}.jpg"
-        seam_path = out / f"seam-{index:02d}.jpg"
-        Image.fromarray(blend).save(overlay_path, quality=92)
-        Image.fromarray(np.hstack([
-            proof_tile(outgoing, tile_w, tile_h),
-            proof_tile(blend, tile_w, tile_h),
-            proof_tile(incoming, tile_w, tile_h),
-        ])).save(seam_path, quality=94)
-        overlays.append(overlay_path.name)
-        seams.append(seam_path.name)
-    Image.open(out / seams[-1]).save(out / "loop.jpg", quality=94)
-    phone_w = 360
-    phone_h = max(1, round(phone_w * height / width))
-    phone = np.hstack([proof_tile(frame, phone_w, phone_h) for frame in mids])
+    cuts.append(write_seam(out, len(shots)-1, closed, first))
+    overlays = [pair[0] for pair in cuts]
+    seams = [pair[1] for pair in cuts]
+    (out / "loop.jpg").write_bytes((out / seams[-1]).read_bytes())
+    phone = np.hstack(mids)
     Image.fromarray(phone).save(out / "phone.jpg", quality=92)
     at_files = []
     if at:
-        cursor = 0
-        bounds = []
-        for shot in plan["shots"]:
-            bounds.append((cursor, cursor + shot["frames"], shot))
-            cursor += shot["frames"]
+        ends = [shot["startFrame"] + shot["frames"] for shot in shots]
         for frame in at:
-            if type(frame) is not int or not 0 <= frame < cursor:
+            if type(frame) is not int or not 0 <= frame < ends[-1]:
                 raise ValueError(f"stills --at frame {frame} is outside the edit")
-            shot_index = next(i for i, (a, b, _) in enumerate(bounds) if a <= frame < b)
-            local = frame - bounds[shot_index][0]
-            picture = compositor.picture(bounds[shot_index][2], local)
+            shot = shots[bisect_right(ends, frame)]
+            picture = compositor.picture(shot, frame - shot["startFrame"])
             path = out / f"at-f{frame:03d}.jpg"
             Image.fromarray(picture).save(path, quality=92)
             at_files.append(path.name)
-    first = starts[0]
+    compositor.close_clips()
     empty = float(first.std()) < 2.0
     payload = {
         "directory": str(out),
@@ -594,7 +674,8 @@ def motion_proof(compositor, shots, work):
     """Check motion interiors, not just the two poses touching a cut."""
     rows = []
     for shot in shots:
-        if not any("sequence" in layer or "end" in layer for layer in shot["layers"]):
+        if not any("sequence" in layer or "end" in layer or "video" in compositor.assets[layer["asset"]]
+                   for layer in shot["layers"]):
             continue
         if shot["frames"] < 3:
             continue
@@ -652,24 +733,26 @@ def render(args):
 
 
 def _render(args):
-    plan = json.loads(args.plan.read_text(encoding="utf-8-sig"))
+    plan = read_plan(args.plan)
+    from direction import bound_report
+    editorial = bound_report(args.plan,plan)
+    if editorial and not editorial['ok']:
+        raise ValueError('Direction check failed. '+ ' | '.join(editorial['errors']))
     root = args.plan.parent / plan.get("root", ".")
     sources = validate(plan, root)
-    from soundtrack import audio_sources, mix
-    click = getattr(args,"click",None)
+    from soundtrack import audio_sources, mix, plan_click
+    click = plan_click(plan, getattr(args,"click",None))
     sound = audio_sources(plan,root,click)
     mattes = {key: (root/plan["assets"][key]["matte"]).resolve() for key in sources
               if "matte" in plan["assets"][key]}
     credits = source_credits(dict(enumerate([*sources.values(), *mattes.values(), *sound])))
     fps = plan["fps"]
     width,total_height,header,height = output_geometry(plan,args.preview)
-    compositor = Compositor(plan["assets"], sources, width, height, plan.get("sequences"), root)
+    compositor = Compositor(plan["assets"], sources, width, height, plan.get("sequences"), root, fps)
     canvas = None if "canvas" in plan else card(width,plan,getattr(args,"font",None))
     args.work.mkdir(parents=True, exist_ok=True)
-    shots, count = [], 0
-    for shot in plan["shots"]:
-        shots.append({**shot, "startFrame": count, "start": count / fps})
-        count += shot["frames"]
+    shots = list(timed_shots(plan))
+    count = sum(shot["frames"] for shot in shots)
     dimensions = f"{width}x{total_height}"
     meta = dict(fps=fps, frames=count, duration=count/fps, shots=shots, size=dimensions)
     pairs = []
@@ -698,6 +781,7 @@ def _render(args):
                     encoder.stdin.write((picture if canvas is None else canvas).tobytes())
             pairs.append((ends[0], ends[-1]))
     finally:
+        compositor.close_clips()
         if encoder:
             try:
                 encoder.stdin.close()

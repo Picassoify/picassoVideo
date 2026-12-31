@@ -9,11 +9,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
+from PIL import Image
 
-from matchcut import output_geometry, plan_warnings, source_credits, validate, write_stills
-from soundtrack import audio_sources, decode
+from matchcut import (blend_frames, output_geometry, plan_warnings, proof_tile, read_plan,
+                      source_credits, validate, write_stills)
+from soundtrack import audio_sources, decode, effect_path, plan_click, voice_samples
 from verify import verify
+from voice_sync import check_speakers
 
 
 def probe_duration(path):
@@ -29,10 +33,22 @@ def probe_duration(path):
     return duration
 
 
-def probe_plan_audio(plan, root):
+def probe_plan_audio(plan, root, dialogue=None):
     errors, warnings = [], []
     spec = plan.get("audio") or {}
     music = spec.get("music")
+    for cue in spec.get("effects", []):
+        try:
+            probe_duration(effect_path(root, cue["file"]))
+        except ValueError as error:
+            errors.append(str(error))
+    for cue in spec.get("voice", []):
+        try:
+            decoded = voice_samples(cue, root, plan["fps"])
+            if dialogue is not None:
+                dialogue.append(decoded)
+        except (ValueError, subprocess.CalledProcessError) as error:
+            errors.append(f"{cue['file']}: {error}")
     if not music:
         return errors, warnings
     path = (root / music["file"]).resolve()
@@ -59,36 +75,71 @@ def probe_plan_audio(plan, root):
         peak = float(np.max(np.abs(samples)))
         if peak >= 1:
             warnings.append(f"{path.name}: source peaks at or above full scale")
-    for cue in spec.get("effects", []):
-        effect = (root / cue["file"]).resolve()
-        try:
-            probe_duration(effect)
-        except ValueError as error:
-            errors.append(str(error))
     return errors, warnings
 
 
 def compare_film(plan, film, stills_dir):
-    width, total_height, _, _ = output_geometry(plan)
+    """Compare the encoded active picture at each proof, including both sides of cuts."""
+    width, total_height, top, height = output_geometry(plan)
     report = verify(film, fps=plan["fps"], frames=sum(s["frames"] for s in plan["shots"]),
                     size=f"{width}x{total_height}", require_audio=bool(plan.get("audio") or plan.get("score")))
     warnings = list(report.get("warnings") or [])
-    raw = subprocess.check_output([
-        "ffmpeg", "-v", "error", "-i", str(film), "-vf", "select=eq(n\\,0)", "-fps_mode", "vfr",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
-    ])
-    encoded = np.frombuffer(raw, np.uint8)
-    if encoded.size != width * total_height * 3:
-        warnings.append("encoded first frame could not be compared to the plan")
-        return report, warnings
-    encoded = encoded.reshape(total_height, width, 3)
-    from PIL import Image
-    planned = np.array(Image.open(Path(stills_dir) / "shot-00-f000.jpg").convert("RGB"))
-    if planned.shape != encoded.shape:
-        planned = np.array(Image.fromarray(planned).resize((width, total_height)))
-    delta = float(np.mean(np.abs(encoded.astype(np.int16) - planned.astype(np.int16))))
-    if delta > 12:
-        warnings.append(f"encoded first frame drifts from the plan still by {delta:.1f}")
+    stills_dir = Path(stills_dir)
+    shots = json.loads((stills_dir / "stills.json").read_text(encoding="utf-8"))["shots"]
+    targets = {}
+    for shot in shots:
+        for key, file in (("frame", "file"), ("mid", "midFile"), ("last", "lastFile")):
+            targets[shot[key]] = shot[file]
+
+    # One forward pass. Seeking to individual H.264 frames can land on a nearby keyframe.
+    # Keep only reduced proofs so long edits do not cache decoded frames in memory.
+    tiles, samples = {}, []
+    scale = min(1, 480 / max(width, height))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    cap = cv2.VideoCapture(str(film))
+    try:
+        for frame in range(report["frames"]):
+            if not cap.grab():
+                raise ValueError(f"could not read encoded frame {frame} for comparison")
+            if frame not in targets:
+                continue
+            ok, image = cap.retrieve()
+            if not ok or image.shape[:2] != (total_height, width):
+                raise ValueError(f"could not compare encoded frame {frame} at delivery size")
+            # Square archive stills contain only the active band. Never stretch
+            # them over the title and footer or compare those areas as content.
+            actual = cv2.resize(image[top:top+height], size, interpolation=cv2.INTER_AREA)
+            actual = cv2.cvtColor(actual, cv2.COLOR_BGR2RGB)
+            with Image.open(stills_dir / targets[frame]) as proof:
+                planned = cv2.resize(np.asarray(proof.convert("RGB")), size, interpolation=cv2.INTER_AREA)
+            diff = cv2.absdiff(actual, planned)
+            delta = float(diff.mean())
+            # Local disagreement also catches a small subject on an empty field.
+            grid = cv2.resize(diff.astype(np.float32), (8, 8), interpolation=cv2.INTER_AREA)
+            local = float(grid.mean(axis=2).max())
+            samples.append({"frame": frame, "meanError": round(delta, 3), "maxTileError": round(local, 3)})
+            if delta > 12 or local > 48:
+                warnings.append(f"encoded frame {frame} drifts from {targets[frame]} "
+                                f"(mean {delta:.1f}, worst tile {local:.1f})")
+            tiles[frame] = proof_tile(actual, 180, 320) if height > width else proof_tile(actual, 320, 180)
+    finally:
+        cap.release()
+
+    rows = []
+    for i, shot in enumerate(shots):
+        left, right = shot["last"], shots[(i+1) % len(shots)]["frame"]
+        a, b = tiles[left], tiles[right]
+        row = np.hstack([a, blend_frames(a, b), b])
+        for ink, thickness in (((0, 0, 0), 3), ((255, 222, 150), 1)):
+            cv2.putText(row, f"{left} > {right}", (6, 20), 0, .5, ink, thickness, cv2.LINE_AA)
+        rows.append(row)
+    pages = []
+    for i in range(0, len(rows), 6):
+        path = stills_dir.parent / f"encoded-cuts-{i//6:02d}.jpg"
+        Image.fromarray(np.vstack(rows[i:i+6])).save(path, quality=94)
+        pages.append(str(path))
+    report["comparisons"] = samples
+    report["encodedCuts"] = pages
     return report, warnings
 
 
@@ -103,7 +154,8 @@ def film_is_still_screenshots(plan):
     shots = plan.get("shots") or []
     if len(shots) < 2:
         return False
-    return not any(layer_moves(layer) for shot in shots for layer in shot.get("layers", []))
+    return not any(layer_moves(layer) or "video" in plan.get("assets", {}).get(layer.get("asset"), {})
+                   for shot in shots for layer in shot.get("layers", []))
 
 
 def run_check(plan_path, out, strict=False, film=None):
@@ -112,16 +164,30 @@ def run_check(plan_path, out, strict=False, film=None):
     errors, warnings = [], []
     payload = {"ok": False, "plan": str(plan_path), "errors": errors, "warnings": warnings}
     try:
-        plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
+        plan = read_plan(plan_path)
+        from direction import bound_report
+        editorial = bound_report(plan_path,plan)
+        if editorial:
+            payload['direction'] = editorial
+            errors.extend(editorial['errors'])
+            warnings.extend(editorial['notes'])
         root = plan_path.parent / plan.get("root", ".")
         sources = validate(plan, root)
-        sound = audio_sources(plan, root, None)
+        sound = audio_sources(plan, root, plan_click(plan))
         credits = source_credits(dict(enumerate([*sources.values(), *sound])))
         width, _, _, height = output_geometry(plan)
         warnings.extend(plan_warnings(plan, sources, credits, width, height))
-        audio_errors, audio_warnings = probe_plan_audio(plan, root)
+        sync = any(plan["assets"][key].get("video", {}).get("syncVoice") for key in sources)
+        dialogue = [] if sync else None
+        audio_errors, audio_warnings = probe_plan_audio(plan, root, dialogue)
         errors.extend(audio_errors)
         warnings.extend(audio_warnings)
+        if sync and not audio_errors:
+            speakers = check_speakers(plan, root, dialogue)
+            if speakers:
+                payload["speakerChecks"] = speakers
+                errors.extend(row["error"] for row in speakers if "error" in row)
+        del dialogue
         stills = write_stills(plan_path, out / "stills")
         payload["stills"] = stills
         if stills.get("firstFrameEmpty"):
